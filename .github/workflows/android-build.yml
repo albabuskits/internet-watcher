@@ -1,0 +1,92 @@
+name: Build NetScope Android APKs
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build_and_test:
+    name: Test & Build Debug/Release APKs
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Cache Robolectric SDK jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-robolectric-m2-v1
+
+      - name: Run unit & Room integration tests
+        run: ./gradlew testDebugUnitTest --no-daemon -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
+
+      - name: Run Android Lint
+        run: ./gradlew lintDebug --no-daemon
+
+      - name: Prepare Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p keystore
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > keystore/release.jks
+          else
+            # Generate deterministic CI signing keystore when repository secrets are not configured
+            keytool -genkeypair -v \
+              -keystore keystore/release.jks \
+              -alias "${KEY_ALIAS:-netscope}" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "${KEYSTORE_PASSWORD:-netscope_release_pass}" \
+              -keypass "${KEY_PASSWORD:-netscope_release_pass}" \
+              -dname "CN=NetScope, OU=Mobile, O=NetScope, L=Local, S=Local, C=US"
+          fi
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'netscope_release_pass' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'netscope' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'netscope_release_pass' }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Upload Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: netscope-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+
+      - name: Upload Signed Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: netscope-release-apk
+          path: app/build/outputs/apk/release/*.apk
