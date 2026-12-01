@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 data class PermissionChecklistState(
     val usageAccessGranted: Boolean,
     val locationPermissionGranted: Boolean,
+    val backgroundLocationGranted: Boolean,
     val nearbyWifiGranted: Boolean,
     val locationServicesEnabled: Boolean,
     val phoneStateGranted: Boolean,
@@ -45,6 +46,12 @@ object PermissionHelper {
 
         val fineLoc = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
+        val bgLoc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
         val nearbyWifi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.NEARBY_WIFI_DEVICES) ==
                 PackageManager.PERMISSION_GRANTED
@@ -77,12 +84,25 @@ object PermissionHelper {
         return PermissionChecklistState(
             usageAccessGranted = usageGranted,
             locationPermissionGranted = fineLoc,
+            backgroundLocationGranted = bgLoc,
             nearbyWifiGranted = nearbyWifi,
             locationServicesEnabled = locEnabled,
             phoneStateGranted = phoneState,
             notificationsGranted = notif,
             batteryOptimizationIgnored = batteryIgnored
         )
+    }
+
+    fun backgroundLocationOptionLabel(context: Context): String {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                context.packageManager.backgroundPermissionOptionLabel.toString()
+            } catch (_: Exception) {
+                "Allow all the time"
+            }
+        } else {
+            "Allow all the time"
+        }
     }
 
     fun runtimePermissionsToRequest(): Array<String> {

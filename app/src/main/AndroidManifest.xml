@@ -9,6 +9,7 @@
     <!-- Required on Android 10-15 to retrieve non-redacted Wi-Fi SSID/BSSID via NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
     <!-- Android 13+ nearby Wi-Fi devices capability -->
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
@@ -29,6 +30,7 @@
     <!-- Notifications & foreground continuous monitoring -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -55,7 +57,7 @@
         <service
             android:name=".service.NetworkMonitorService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|location">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Continuous per-SSID network state tracking, live throughput sampling, and data limit alerting" />

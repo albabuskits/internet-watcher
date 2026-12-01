@@ -9,6 +9,7 @@ import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
 import com.netscope.watcher.engine.collector.ActiveNetworkProbe
 import com.netscope.watcher.engine.reconciler.AccountingEngine
+import com.netscope.watcher.engine.reconciler.LiveMonitorCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,7 +31,8 @@ class MainViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     networkRepository: NetworkRepository,
     private val accountingEngine: AccountingEngine,
-    private val networkProbe: ActiveNetworkProbe
+    private val networkProbe: ActiveNetworkProbe,
+    private val liveMonitorCoordinator: LiveMonitorCoordinator
 ) : ViewModel() {
 
     val shellState: StateFlow<MainShellState> = combine(
@@ -57,16 +59,28 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             preferencesRepository.setOnboardingCompleted(true)
             accountingEngine.syncInstalledApps()
+            networkProbe.restartObserving()
             val net = networkProbe.refreshNow()
             accountingEngine.onNetworkChanged(net)
             accountingEngine.pollNow()
+            liveMonitorCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = true)
         }
     }
 
     fun triggerSyncNow() {
         viewModelScope.launch(Dispatchers.IO) {
             accountingEngine.syncInstalledApps()
+            networkProbe.restartObserving()
             accountingEngine.pollNow()
+            liveMonitorCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = true)
+        }
+    }
+
+    fun onAppResumed() {
+        viewModelScope.launch(Dispatchers.IO) {
+            networkProbe.restartObserving()
+            accountingEngine.pollNow()
+            liveMonitorCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = false)
         }
     }
 }

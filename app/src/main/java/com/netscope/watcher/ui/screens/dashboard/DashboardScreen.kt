@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -44,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.netscope.watcher.domain.model.AppUsageSummary
 import com.netscope.watcher.domain.model.NetworkFilter
 import com.netscope.watcher.domain.model.NetworkSession
+import com.netscope.watcher.domain.model.NetworkType
 import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.ui.components.AppIconImage
 import com.netscope.watcher.ui.components.ConfidenceBadge
@@ -64,6 +66,7 @@ import java.util.Locale
 fun DashboardScreen(
     onOpenAppDetails: (Long) -> Unit,
     onOpenNetworkDetails: (Long) -> Unit,
+    onOpenPermissionsSetup: () -> Unit = {},
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -183,6 +186,14 @@ fun DashboardScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = AmberMobile
                         )
+                    }
+                    if (active?.isIdentityDegraded == true && active.networkType == NetworkType.WIFI) {
+                        TextButton(
+                            onClick = onOpenPermissionsSetup,
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                        ) {
+                            Text("Fix SSID Permissions")
+                        }
                     }
                 }
             }

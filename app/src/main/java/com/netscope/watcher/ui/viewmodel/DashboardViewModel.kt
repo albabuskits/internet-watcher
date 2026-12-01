@@ -13,6 +13,7 @@ import com.netscope.watcher.domain.model.TimeSeriesUsagePoint
 import com.netscope.watcher.domain.repository.AppUsageRepository
 import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
+import com.netscope.watcher.engine.collector.ActiveNetworkProbe
 import com.netscope.watcher.engine.reconciler.AccountingEngine
 import com.netscope.watcher.engine.reconciler.LiveMonitorCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -52,8 +53,16 @@ class DashboardViewModel @Inject constructor(
     private val appUsageRepository: AppUsageRepository,
     private val networkRepository: NetworkRepository,
     private val liveMonitorCoordinator: LiveMonitorCoordinator,
-    private val accountingEngine: AccountingEngine
+    private val accountingEngine: AccountingEngine,
+    private val networkProbe: ActiveNetworkProbe
 ) : ViewModel() {
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            networkProbe.refreshNow()
+            liveMonitorCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = true)
+        }
+    }
 
     private val filterFlow = preferencesRepository.selectedNetworkFilter
 
@@ -136,6 +145,7 @@ class DashboardViewModel @Inject constructor(
 
     fun refreshNow() {
         viewModelScope.launch(Dispatchers.IO) {
+            networkProbe.restartObserving()
             accountingEngine.pollNow()
             liveMonitorCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = true)
         }

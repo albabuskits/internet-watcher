@@ -120,7 +120,8 @@ fun NetScopeRootNav(
             composable(TopDestination.Dashboard.route) {
                 DashboardScreen(
                     onOpenAppDetails = { appId -> navController.navigate(Routes.appDetails(appId)) },
-                    onOpenNetworkDetails = { netId -> navController.navigate(Routes.networkDetails(netId)) }
+                    onOpenNetworkDetails = { netId -> navController.navigate(Routes.networkDetails(netId)) },
+                    onOpenPermissionsSetup = { navController.navigate(Routes.ONBOARDING) }
                 )
             }
 

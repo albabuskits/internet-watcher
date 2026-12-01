@@ -1,8 +1,10 @@
 package com.netscope.watcher.service
 
+import android.Manifest
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -72,24 +74,63 @@ class NetworkMonitorService : Service() {
             downloadBps = 0L,
             uploadBps = 0L
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ServiceCompat.startForeground(
-                this,
-                NetScopeNotificationManager.LIVE_NOTIFICATION_ID,
-                initialNotification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(NetScopeNotificationManager.LIVE_NOTIFICATION_ID, initialNotification)
-        }
+        startForegroundSafely(initialNotification)
 
         startMonitoringLoop()
         return START_STICKY
     }
 
+    private fun startForegroundSafely(notification: android.app.Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val hasLoc = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+            val preferredTypes = if (hasLoc) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            }
+            try {
+                ServiceCompat.startForeground(
+                    this,
+                    NetScopeNotificationManager.LIVE_NOTIFICATION_ID,
+                    notification,
+                    preferredTypes
+                )
+            } catch (_: SecurityException) {
+                // e.g. BOOT_COMPLETED start without ACCESS_BACKGROUND_LOCATION on Android 14/15: fall back cleanly
+                ServiceCompat.startForeground(
+                    this,
+                    NetScopeNotificationManager.LIVE_NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val hasLoc = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+            val types = if (hasLoc) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+            try {
+                ServiceCompat.startForeground(
+                    this,
+                    NetScopeNotificationManager.LIVE_NOTIFICATION_ID,
+                    notification,
+                    types
+                )
+            } catch (_: SecurityException) {
+                startForeground(NetScopeNotificationManager.LIVE_NOTIFICATION_ID, notification)
+            }
+        } else {
+            startForeground(NetScopeNotificationManager.LIVE_NOTIFICATION_ID, notification)
+        }
+    }
+
     private fun startMonitoringLoop() {
         if (monitorJob?.isActive == true) return
-        networkProbe.startObserving()
+        networkProbe.restartObserving()
         liveCoordinator.setServiceRunning(true)
 
         transitionJob = serviceScope.launch {

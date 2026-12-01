@@ -319,6 +319,12 @@ fun SettingsScreen(
                         Text("Open Android Usage Access Settings")
                     }
                     OutlinedButton(
+                        onClick = { context.startActivity(PermissionHelper.appSettingsIntent(context)) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open App Location Settings (Background SSID)")
+                    }
+                    OutlinedButton(
                         onClick = { context.startActivity(PermissionHelper.batteryOptimizationIntent(context)) },
                         modifier = Modifier.fillMaxWidth()
                     ) {

@@ -1,5 +1,7 @@
 package com.netscope.watcher.ui.screens.onboarding
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +66,11 @@ fun OnboardingScreen(
     ) {
         perms = PermissionHelper.inspect(context)
     }
+    val bgLocationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        perms = PermissionHelper.inspect(context)
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -119,8 +126,8 @@ fun OnboardingScreen(
 
             PermissionSetupCard(
                 icon = Icons.Rounded.LocationOn,
-                title = "2. Fine Location & Nearby Wi-Fi",
-                description = "Required on Android 10–15 to read non-redacted Wi-Fi SSID & BSSID via NetworkCallback. Without it, Android masks SSID as <unknown ssid>.",
+                title = "2. Precise Location & Nearby Wi-Fi",
+                description = "Required on Android 10–15 to read non-redacted Wi-Fi SSID & BSSID. Select 'Precise' location — Android hides SSIDs as <unknown ssid> if 'Approximate' is chosen.",
                 granted = perms.locationPermissionGranted && perms.nearbyWifiGranted,
                 buttonLabel = if (perms.locationPermissionGranted) "Granted" else "Grant Runtime Permissions",
                 onAction = { runtimeLauncher.launch(PermissionHelper.runtimePermissionsToRequest()) }
@@ -135,9 +142,33 @@ fun OnboardingScreen(
                 onAction = { context.startActivity(PermissionHelper.locationSourceSettingsIntent()) }
             )
 
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val bgLabel = remember { PermissionHelper.backgroundLocationOptionLabel(context) }
+                PermissionSetupCard(
+                    icon = Icons.Rounded.LocationOn,
+                    title = "4. Background Wi-Fi SSID ($bgLabel)",
+                    description = if (perms.locationPermissionGranted) {
+                        "Recommended on Android 10–15 so background sync & Wi-Fi switches keep detecting SSIDs when the app is closed. Choose Permissions → Location → '$bgLabel'."
+                    } else {
+                        "Grant Step 2 (Precise Location) first, then set Location permission to '$bgLabel' for reliable background SSID detection."
+                    },
+                    granted = perms.backgroundLocationGranted,
+                    buttonLabel = if (perms.backgroundLocationGranted) "Granted" else "Set '$bgLabel'",
+                    onAction = {
+                        if (!perms.locationPermissionGranted) {
+                            runtimeLauncher.launch(PermissionHelper.runtimePermissionsToRequest())
+                        } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+                            bgLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                        } else {
+                            context.startActivity(PermissionHelper.appSettingsIntent(context))
+                        }
+                    }
+                )
+            }
+
             PermissionSetupCard(
                 icon = Icons.Rounded.SimCard,
-                title = "4. Phone State & Notifications (Optional)",
+                title = "5. Phone State & Notifications (Optional)",
                 description = "Phone State helps label SIM 1 vs SIM 2 separately; Notifications enables data limit alerts & live speed monitor.",
                 granted = perms.phoneStateGranted && perms.notificationsGranted,
                 buttonLabel = if (perms.phoneStateGranted && perms.notificationsGranted) "Granted" else "Request Permissions",
@@ -146,7 +177,7 @@ fun OnboardingScreen(
 
             PermissionSetupCard(
                 icon = Icons.Rounded.BatteryChargingFull,
-                title = "5. Unrestricted Background Execution (Recommended)",
+                title = "6. Unrestricted Background Execution (Recommended)",
                 description = "Prevents OEM battery killers from closing SSID session boundaries when switching Wi-Fi networks.",
                 granted = perms.batteryOptimizationIgnored,
                 buttonLabel = if (perms.batteryOptimizationIgnored) "Unrestricted" else "Allow Background",
