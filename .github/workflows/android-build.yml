@@ -54,7 +54,9 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > keystore/release.jks
           else
-            # Generate deterministic CI signing keystore when repository secrets are not configured
+            # Fallback only: a fresh per-run keystore keeps builds working without
+            # secrets, but APKs signed by different runs cannot update each other.
+            # Configure KEYSTORE_BASE64 (etc.) for stable, in-place update signing.
             keytool -genkeypair -v \
               -keystore keystore/release.jks \
               -alias "${KEY_ALIAS:-netscope}" \
