@@ -56,6 +56,7 @@ import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.netscope.watcher.domain.model.ThemeMode
+import com.netscope.watcher.domain.util.BackupNaming
 import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.ui.permissions.PermissionHelper
 import com.netscope.watcher.ui.theme.AmberMobile
@@ -80,6 +81,14 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             viewModel.restoreBackupFromUri(uri)
+        }
+    }
+
+    val backupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.createBackupToUri(uri)
         }
     }
 
@@ -271,6 +280,11 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Text(
+                        "Backup DB opens the system file picker so you can save the database anywhere you like — Downloads, Documents, an SD card, or another app's folder.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     OutlinedButton(onClick = viewModel::exportAppsCsv, modifier = Modifier.fillMaxWidth()) {
                         Text("Export Application Usage (CSV)")
                     }
@@ -284,7 +298,14 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(onClick = viewModel::createBackup, modifier = Modifier.weight(1f)) {
+                        Button(
+                            onClick = {
+                                backupLauncher.launch(
+                                    BackupNaming.suggestedBackupFileName(System.currentTimeMillis())
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Text("Backup DB")
                         }
                         OutlinedButton(
@@ -293,6 +314,12 @@ fun SettingsScreen(
                         ) {
                             Text("Restore DB")
                         }
+                    }
+                    TextButton(
+                        onClick = viewModel::createBackup,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Share Backup File Instead", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

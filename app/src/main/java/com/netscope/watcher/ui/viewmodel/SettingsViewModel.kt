@@ -2,6 +2,7 @@ package com.netscope.watcher.ui.viewmodel
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.netscope.watcher.data.db.dao.AppDao
@@ -18,6 +19,7 @@ import com.netscope.watcher.domain.repository.DataLimitRepository
 import com.netscope.watcher.domain.repository.DiagnosticRepository
 import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
+import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.data.repository.RepositoryMappers.toDomain
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -186,6 +188,47 @@ class SettingsViewModel @Inject constructor(
             }
         }
     }
+
+    /**
+     * Writes a fresh database backup into a document the user picked through the
+     * system storage picker (internal storage, SD card, or any DocumentsProvider).
+     */
+    fun createBackupToUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            var temp: File? = null
+            try {
+                temp = File(context.cacheDir, "backups/netscope_backup_${System.currentTimeMillis()}.db")
+                backupRepository.createDatabaseBackup(temp)
+
+                val output = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+                    ?: context.contentResolver.openOutputStream(uri)
+                    ?: throw IllegalStateException("Could not open the selected destination")
+                output.use { stream ->
+                    temp.inputStream().use { input -> input.copyTo(stream) }
+                }
+                val savedBytes = temp.length()
+                temp.delete()
+                temp = null
+
+                if (savedBytes <= 0L) throw IllegalStateException("Backup file was empty")
+                val name = displayNameFor(uri)
+                _sideEffects.emit(
+                    SettingsSideEffect.Message("Backup saved: $name (${ByteFormatter.formatBytes(savedBytes)})")
+                )
+            } catch (e: Exception) {
+                temp?.delete()
+                _sideEffects.emit(SettingsSideEffect.Message("Backup failed: ${e.message}"))
+            }
+        }
+    }
+
+    private fun displayNameFor(uri: Uri): String = runCatching {
+        context.contentResolver
+            .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+    }.getOrNull()
+        ?: uri.lastPathSegment
+        ?: "NetScope backup"
 
     fun restoreBackupFromUri(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
