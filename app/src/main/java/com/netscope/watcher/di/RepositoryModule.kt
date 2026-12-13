@@ -6,12 +6,14 @@ import com.netscope.watcher.data.repository.BackupRepositoryImpl
 import com.netscope.watcher.data.repository.DataLimitRepositoryImpl
 import com.netscope.watcher.data.repository.DiagnosticRepositoryImpl
 import com.netscope.watcher.data.repository.NetworkRepositoryImpl
+import com.netscope.watcher.data.repository.UpdateRepositoryImpl
 import com.netscope.watcher.domain.repository.AppUsageRepository
 import com.netscope.watcher.domain.repository.BackupRepository
 import com.netscope.watcher.domain.repository.DataLimitRepository
 import com.netscope.watcher.domain.repository.DiagnosticRepository
 import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
+import com.netscope.watcher.domain.repository.UpdateRepository
 import com.netscope.watcher.engine.collector.ActiveNetworkProbe
 import com.netscope.watcher.engine.collector.AndroidActiveNetworkProbe
 import com.netscope.watcher.engine.collector.AndroidInstalledAppsProvider
@@ -75,4 +77,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindBackupRepository(impl: BackupRepositoryImpl): BackupRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindUpdateRepository(impl: UpdateRepositoryImpl): UpdateRepository
 }

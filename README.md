@@ -22,6 +22,7 @@ Instead of lumping all Wi-Fi consumption together, NetScope isolates every netwo
    - **Live Traffic**: Real-time `TrafficStats` DL/UL speed waveform, foreground service (`specialUse`) with optional persistent speed notification, and live accounting audit log.
    - **Statistics & Validation Report**: Last Hour, Today, Yesterday, 7 Days, 30 Days, This Month, Previous Month, Custom Date Range, plus a live comparison against Android's system-reported totals and Phase 1 Feasibility Probe status.
    - **Usage Explorer (custom date-range bars)**: pick any two dates and read usage as a scrollable bar chart with three switchable groupings — **by time** (auto day → week → month buckets for long ranges, with a manual Day/Week/Month switch), **by Wi-Fi SSID / SIM**, and **by app** — each bar tappable with an exact Download/Upload value and a full byte breakdown list underneath. Picked dates are resolved as full local calendar days, so time zones never clip the first or last hours.
+   - **In-app update prompt**: every `main` CI build is published to GitHub Releases; the app checks that feed on launch/resume and shows an "Update available" dialog with the release notes, downloads the signed APK, and hands it to the system installer — no manual APK hunting.
 4. **Data Limits, Alerts, Export & Local Backup**
    - Configure monthly limits globally, per SSID, for Mobile Data, or per app-on-SSID with Warning (e.g. 80%) and Critical (95%) notifications.
    - Export Apps, Networks, and Historical Session reports to CSV, and create/restore validated local SQLite backups — 100% offline, no account or cloud required.
@@ -59,7 +60,8 @@ This repository includes `.github/workflows/android-build.yml` to run tests, lin
 2. Download the workflow artifacts:
    - `netscope-debug-apk` (`app-debug.apk`)
    - `netscope-release-apk` (`app-release.apk`)
-3. *(Recommended)* To sign release builds with your own permanent keystore, add repository secrets:
+3. Pushes to `main` also publish the signed APK to **GitHub Releases** (`v<versionName>`). Installed apps poll `releases/latest`, so the "Update available" prompt appears automatically after a new build.
+4. *(Recommended)* To sign release builds with your own permanent keystore, add repository secrets:
    - `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
    If unset, the workflow generates a throwaway keystore per run so release APKs still build out of the box — but those APKs **cannot update each other**, because Android only accepts an update signed with the same key.
 
