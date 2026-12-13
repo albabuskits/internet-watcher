@@ -39,20 +39,25 @@ class UpdateRepositoryImpl @Inject constructor(
 
         if (release.draft || release.prerelease) return@withContext null
 
-        val apkAsset = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
-            ?: return@withContext null
-        val version = release.tagName.removePrefix("v").ifBlank { release.name }.trim()
+        val apkAsset = release.assets.firstOrNull {
+            it.name.orEmpty().endsWith(".apk", ignoreCase = true) &&
+                !it.downloadUrl.isNullOrBlank()
+        } ?: return@withContext null
+        val version = release.tagName.orEmpty().removePrefix("v")
+            .ifBlank { release.name.orEmpty() }
+            .trim()
         if (version.isBlank()) return@withContext null
 
         UpdateInfo(
             versionName = version,
-            downloadUrl = apkAsset.downloadUrl,
-            releaseUrl = release.htmlUrl,
-            notes = release.body.trim()
+            downloadUrl = apkAsset.downloadUrl.orEmpty(),
+            releaseUrl = release.htmlUrl.orEmpty(),
+            notes = release.body.orEmpty().trim()
         )
     }
 
     override suspend fun downloadApk(info: UpdateInfo): File = withContext(Dispatchers.IO) {
+        if (info.downloadUrl.isBlank()) throw IOException("Release has no APK asset")
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(dir, "NetScope-${info.versionName}.apk")
         val connection = (URL(info.downloadUrl).openConnection() as HttpURLConnection).apply {
@@ -109,10 +114,12 @@ class UpdateRepositoryImpl @Inject constructor(
 
     @Serializable
     private data class GitHubReleaseDto(
-        @SerialName("tag_name") val tagName: String = "",
-        val name: String = "",
-        val body: String = "",
-        @SerialName("html_url") val htmlUrl: String = "",
+        @SerialName("tag_name") val tagName: String? = null,
+        val name: String? = null,
+        // Optional fields can be explicitly null in the GitHub payload, so they
+        // must be nullable rather than merely defaulted.
+        val body: String? = null,
+        @SerialName("html_url") val htmlUrl: String? = null,
         val draft: Boolean = false,
         val prerelease: Boolean = false,
         val assets: List<GitHubAssetDto> = emptyList()
@@ -120,8 +127,8 @@ class UpdateRepositoryImpl @Inject constructor(
 
     @Serializable
     private data class GitHubAssetDto(
-        val name: String = "",
-        @SerialName("browser_download_url") val downloadUrl: String = ""
+        val name: String? = null,
+        @SerialName("browser_download_url") val downloadUrl: String? = null
     )
 
     private companion object {
