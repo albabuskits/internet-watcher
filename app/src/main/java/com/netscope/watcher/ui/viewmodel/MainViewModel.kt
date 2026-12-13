@@ -54,6 +54,7 @@ class MainViewModel @Inject constructor(
     val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
 
     private var lastUpdateCheckMillis = 0L
+    private var isCheckingUpdates = false
     private var dismissedVersion: String? = null
 
     init {
@@ -114,9 +115,16 @@ class MainViewModel @Inject constructor(
     fun checkForUpdates(force: Boolean = false) {
         val now = System.currentTimeMillis()
         if (!force && now - lastUpdateCheckMillis < UPDATE_CHECK_INTERVAL_MS) return
-        lastUpdateCheckMillis = now
+        if (isCheckingUpdates) return
+        isCheckingUpdates = true
         viewModelScope.launch {
-            val latest = runCatching { updateRepository.fetchLatestRelease() }.getOrNull() ?: return@launch
+            // Only successful lookups count towards the throttle, so an offline
+            // launch retries as soon as the app is resumed with connectivity.
+            val latest = runCatching { updateRepository.fetchLatestRelease() }
+                .getOrNull()
+            isCheckingUpdates = false
+            if (latest == null) return@launch
+            lastUpdateCheckMillis = System.currentTimeMillis()
             if (latest.versionName == dismissedVersion) return@launch
             if (VersionComparator.isNewer(latest.versionName, currentVersionName())) {
                 _updateState.value = _updateState.value.copy(available = latest, error = null)
