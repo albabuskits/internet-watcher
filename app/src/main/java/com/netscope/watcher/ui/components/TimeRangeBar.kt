@@ -3,17 +3,12 @@ package com.netscope.watcher.ui.components
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,34 +66,15 @@ fun TimeRangeBar(
     }
 
     if (showCustomDialog) {
-        val state = rememberDateRangePickerState()
-        DatePickerDialog(
-            onDismissRequest = { showCustomDialog = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val start = state.selectedStartDateMillis
-                        val end = state.selectedEndDateMillis
-                        if (start != null) {
-                            val endBounded = (end ?: start) + 86_399_999L
-                            onSelectRange(TimeRangeFilter.Custom(start, endBounded))
-                        }
-                        showCustomDialog = false
-                    }
-                ) {
-                    Text("Apply")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCustomDialog = false }) {
-                    Text("Cancel")
-                }
+        val currentCustom = selectedRange as? TimeRangeFilter.Custom
+        CustomDateRangeDialog(
+            initialStartMillis = currentCustom?.startMillis,
+            initialEndMillis = currentCustom?.endMillis,
+            onDismiss = { showCustomDialog = false },
+            onApply = { startMillis, endMillis ->
+                onSelectRange(TimeRangeFilter.Custom(startMillis, endMillis))
+                showCustomDialog = false
             }
-        ) {
-            DateRangePicker(
-                state = state,
-                modifier = Modifier.padding(8.dp)
-            )
-        }
+        )
     }
 }

@@ -12,11 +12,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.netscope.watcher.ui.components.UpdateAvailableDialog
+import com.netscope.watcher.ui.components.canInstallPackages
+import com.netscope.watcher.ui.components.launchApkInstaller
+import com.netscope.watcher.ui.components.openInstallPermissionSettings
 import com.netscope.watcher.ui.navigation.NetScopeRootNav
 import com.netscope.watcher.ui.theme.NetScopeTheme
 import com.netscope.watcher.ui.viewmodel.MainViewModel
@@ -30,7 +35,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val mainViewModel: MainViewModel = hiltViewModel()
             val shellState by mainViewModel.shellState.collectAsStateWithLifecycle()
+            val updateState by mainViewModel.updateState.collectAsStateWithLifecycle()
             val lifecycleOwner = LocalLifecycleOwner.current
+            val context = LocalContext.current
 
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
@@ -58,6 +65,29 @@ class MainActivity : ComponentActivity() {
                     NetScopeRootNav(
                         onboardingCompleted = onboarded,
                         onCompleteOnboarding = mainViewModel::completeOnboarding
+                    )
+                }
+
+                LaunchedEffect(updateState.downloadedApk) {
+                    val apk = updateState.downloadedApk ?: return@LaunchedEffect
+                    launchApkInstaller(context, apk)
+                    mainViewModel.consumeDownloadedUpdate()
+                }
+
+                updateState.available?.let { info ->
+                    UpdateAvailableDialog(
+                        versionName = info.versionName,
+                        notes = info.notes,
+                        isDownloading = updateState.isDownloading,
+                        error = updateState.error,
+                        onDismiss = mainViewModel::dismissUpdate,
+                        onUpdate = {
+                            if (canInstallPackages(context)) {
+                                mainViewModel.downloadUpdate()
+                            } else {
+                                openInstallPermissionSettings(context)
+                            }
+                        }
                     )
                 }
             }

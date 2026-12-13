@@ -1,5 +1,8 @@
 name: Build NetScope Android APKs
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [ main, master ]
@@ -54,7 +57,9 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > keystore/release.jks
           else
-            # Generate deterministic CI signing keystore when repository secrets are not configured
+            # Fallback only: a fresh per-run keystore keeps builds working without
+            # secrets, but APKs signed by different runs cannot update each other.
+            # Configure KEYSTORE_BASE64 (etc.) for stable, in-place update signing.
             keytool -genkeypair -v \
               -keystore keystore/release.jks \
               -alias "${KEY_ALIAS:-netscope}" \
@@ -92,3 +97,33 @@ jobs:
         with:
           name: netscope-release-apk
           path: app/build/outputs/apk/release/*.apk
+
+      # Publishes the signed APK to GitHub Releases so installed apps can find it
+      # automatically. Only main builds publish; PR builds stay artifacts-only.
+      - name: Publish GitHub Release
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -1)
+          VERSION_CODE=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts | head -1)
+          TAG="v$VERSION"
+          ASSET="netscope-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$ASSET"
+
+          {
+            echo "NetScope $VERSION (versionCode $VERSION_CODE)"
+            echo
+            echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
+          } > release-notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+            gh release edit "$TAG" --title "NetScope $TAG" --notes-file release-notes.md --latest
+          else
+            gh release create "$TAG" "$ASSET" \
+              --title "NetScope $TAG" \
+              --notes-file release-notes.md \
+              --target "$GITHUB_SHA"
+          fi

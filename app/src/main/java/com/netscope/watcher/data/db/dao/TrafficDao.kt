@@ -53,6 +53,15 @@ data class SnapshotSeriesRow(
     val transmittedBytes: Long
 )
 
+data class NetworkUsageQueryRow(
+    val networkId: Long,
+    val networkName: String,
+    val networkType: String,
+    val simSlotIndex: Int?,
+    val receivedBytes: Long,
+    val transmittedBytes: Long
+)
+
 @Dao
 interface TrafficDao {
 
@@ -213,6 +222,37 @@ interface TrafficDao {
         simSlot: Int,
         appId: Long = -1L
     ): Flow<List<SnapshotSeriesRow>>
+
+    @Query(
+        """
+        SELECT n.id AS networkId,
+               n.networkName AS networkName,
+               n.networkType AS networkType,
+               n.simSlotIndex AS simSlotIndex,
+               COALESCE(SUM(ts.receivedBytes), 0) AS receivedBytes,
+               COALESCE(SUM(ts.transmittedBytes), 0) AS transmittedBytes
+        FROM traffic_snapshots ts
+        INNER JOIN networks n ON n.id = ts.networkId
+        WHERE ts.timestamp BETWEEN :startTime AND :endTime
+          AND (
+              :filterType = 'ALL'
+              OR (:filterType = 'ALL_WIFI' AND n.networkType = 'WIFI')
+              OR (:filterType = 'ALL_MOBILE' AND n.networkType = 'MOBILE')
+              OR (:filterType = 'SINGLE' AND n.id = :networkId)
+              OR (:filterType = 'SIM' AND n.networkType = 'MOBILE' AND n.simSlotIndex = :simSlot)
+          )
+        GROUP BY n.id
+        HAVING SUM(ts.receivedBytes + ts.transmittedBytes) > 0
+        ORDER BY SUM(ts.receivedBytes + ts.transmittedBytes) DESC
+        """
+    )
+    fun observeNetworkUsageInRange(
+        startTime: Long,
+        endTime: Long,
+        filterType: String,
+        networkId: Long,
+        simSlot: Int
+    ): Flow<List<NetworkUsageQueryRow>>
 
     @Query(
         """

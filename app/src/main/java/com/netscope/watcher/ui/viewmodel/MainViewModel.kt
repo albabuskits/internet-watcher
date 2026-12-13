@@ -2,18 +2,25 @@ package com.netscope.watcher.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.netscope.watcher.BuildConfig
 import com.netscope.watcher.domain.model.NetworkFilter
 import com.netscope.watcher.domain.model.NetworkRecord
 import com.netscope.watcher.domain.model.ThemeMode
+import com.netscope.watcher.domain.model.UpdateInfo
 import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
+import com.netscope.watcher.domain.repository.UpdateRepository
+import com.netscope.watcher.domain.util.VersionComparator
 import com.netscope.watcher.engine.collector.ActiveNetworkProbe
 import com.netscope.watcher.engine.reconciler.AccountingEngine
 import com.netscope.watcher.engine.reconciler.LiveMonitorCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -26,14 +33,33 @@ data class MainShellState(
     val networks: List<NetworkRecord> = emptyList()
 )
 
+data class UpdateUiState(
+    val available: UpdateInfo? = null,
+    val isDownloading: Boolean = false,
+    val downloadedApk: File? = null,
+    val error: String? = null
+)
+
 @HiltViewModel
 class MainViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     networkRepository: NetworkRepository,
     private val accountingEngine: AccountingEngine,
     private val networkProbe: ActiveNetworkProbe,
-    private val liveMonitorCoordinator: LiveMonitorCoordinator
+    private val liveMonitorCoordinator: LiveMonitorCoordinator,
+    private val updateRepository: UpdateRepository
 ) : ViewModel() {
+
+    private val _updateState = MutableStateFlow(UpdateUiState())
+    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
+
+    private var lastUpdateCheckMillis = 0L
+    private var isCheckingUpdates = false
+    private var dismissedVersion: String? = null
+
+    init {
+        checkForUpdates()
+    }
 
     val shellState: StateFlow<MainShellState> = combine(
         preferencesRepository.themeMode,
@@ -82,5 +108,64 @@ class MainViewModel @Inject constructor(
             accountingEngine.pollNow()
             liveMonitorCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = false)
         }
+        checkForUpdates()
+    }
+
+    /** Cheap GitHub Releases check, throttled so resumes do not hammer the API. */
+    fun checkForUpdates(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastUpdateCheckMillis < UPDATE_CHECK_INTERVAL_MS) return
+        if (isCheckingUpdates) return
+        isCheckingUpdates = true
+        viewModelScope.launch {
+            // Only successful lookups count towards the throttle, so an offline
+            // launch retries as soon as the app is resumed with connectivity.
+            val latest = runCatching { updateRepository.fetchLatestRelease() }
+                .getOrNull()
+            isCheckingUpdates = false
+            if (latest == null) return@launch
+            lastUpdateCheckMillis = System.currentTimeMillis()
+            if (latest.versionName == dismissedVersion) return@launch
+            if (VersionComparator.isNewer(latest.versionName, currentVersionName())) {
+                _updateState.value = _updateState.value.copy(available = latest, error = null)
+            }
+        }
+    }
+
+    fun dismissUpdate() {
+        dismissedVersion = _updateState.value.available?.versionName
+        _updateState.value = _updateState.value.copy(available = null, error = null)
+    }
+
+    fun downloadUpdate() {
+        val info = _updateState.value.available ?: return
+        if (_updateState.value.isDownloading) return
+        _updateState.value = _updateState.value.copy(isDownloading = true, error = null)
+        viewModelScope.launch {
+            runCatching { updateRepository.downloadApk(info) }
+                .onSuccess { apk ->
+                    _updateState.value = _updateState.value.copy(
+                        isDownloading = false,
+                        downloadedApk = apk
+                    )
+                }
+                .onFailure { error ->
+                    _updateState.value = _updateState.value.copy(
+                        isDownloading = false,
+                        error = error.message ?: "Download failed"
+                    )
+                }
+        }
+    }
+
+    /** Clears the downloaded file once the system installer has been launched. */
+    fun consumeDownloadedUpdate() {
+        _updateState.value = _updateState.value.copy(downloadedApk = null)
+    }
+
+    private fun currentVersionName(): String = BuildConfig.VERSION_NAME.substringBefore("-debug")
+
+    private companion object {
+        const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
     }
 }

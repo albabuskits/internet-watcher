@@ -3,10 +3,12 @@ package com.netscope.watcher.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.netscope.watcher.domain.model.AppUsageSummary
+import com.netscope.watcher.domain.model.BucketGranularity
+import com.netscope.watcher.domain.model.ChartGrouping
 import com.netscope.watcher.domain.model.FeasibilityStatus
 import com.netscope.watcher.domain.model.NetworkFilter
 import com.netscope.watcher.domain.model.NetworkRecord
-import com.netscope.watcher.domain.model.NetworkType
+import com.netscope.watcher.domain.model.NetworkUsageSlice
 import com.netscope.watcher.domain.model.SortOrder
 import com.netscope.watcher.domain.model.TimeRangeFilter
 import com.netscope.watcher.domain.model.TimeSeriesUsagePoint
@@ -15,6 +17,7 @@ import com.netscope.watcher.domain.repository.AppUsageRepository
 import com.netscope.watcher.domain.repository.DiagnosticRepository
 import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
+import com.netscope.watcher.domain.util.UsageBucketing
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,11 +38,19 @@ data class StatisticsUiState(
     val wifiBytes: Long = 0L,
     val mobileBytes: Long = 0L,
     val chartPoints: List<TimeSeriesUsagePoint> = emptyList(),
+    val chartGrouping: ChartGrouping = ChartGrouping.BY_TIME,
+    val granularity: BucketGranularity = BucketGranularity.AUTO,
+    val resolvedGranularity: BucketGranularity = BucketGranularity.AUTO,
+    val networkSlices: List<NetworkUsageSlice> = emptyList(),
+    val appsInRange: List<AppUsageSummary> = emptyList(),
     val topApps: List<AppUsageSummary> = emptyList(),
     val validationRows: List<ValidationComparisonRow> = emptyList(),
     val feasibilityStatus: FeasibilityStatus? = null
 ) {
     val totalBytes: Long get() = rxBytes + txBytes
+
+    /** True when the user picked an arbitrary calendar range. */
+    val isCustomRange: Boolean get() = timeRange is TimeRangeFilter.Custom
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -52,6 +63,8 @@ class StatisticsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val timeRange = MutableStateFlow<TimeRangeFilter>(TimeRangeFilter.Last7Days)
+    private val granularity = MutableStateFlow(BucketGranularity.AUTO)
+    private val chartGrouping = MutableStateFlow(ChartGrouping.BY_TIME)
     private val validationRows = MutableStateFlow<List<ValidationComparisonRow>>(emptyList())
     private val feasibility = MutableStateFlow<FeasibilityStatus?>(null)
 
@@ -73,8 +86,14 @@ class StatisticsViewModel @Inject constructor(
         appUsageRepository.observeTotalUsage(NetworkFilter.AllMobile, r)
     }
 
-    private val chartFlow = filterAndRange.flatMapLatest { (f, r) ->
-        appUsageRepository.observeUsageTimeSeries(f, r)
+    private val chartFlow = combine(filterAndRange, granularity) { (filter, range), gran ->
+        Triple(filter, range, gran)
+    }.flatMapLatest { (filter, range, gran) ->
+        appUsageRepository.observeUsageTimeSeries(filter, range, appId = null, granularity = gran)
+    }
+
+    private val networkSlicesFlow = filterAndRange.flatMapLatest { (f, r) ->
+        appUsageRepository.observeNetworkUsageSlices(f, r)
     }
 
     private val appsFlow = filterAndRange.flatMapLatest { (f, r) ->
@@ -91,13 +110,22 @@ class StatisticsViewModel @Inject constructor(
         PartA(fr.first, fr.second, nets, tot, wifi, mob)
     }
 
+    private val partB = combine(
+        chartFlow,
+        networkSlicesFlow,
+        appsFlow,
+        chartGrouping,
+        granularity
+    ) { chart, slices, apps, grouping, gran ->
+        PartB(chart, slices, apps, grouping, gran)
+    }
+
     val uiState: StateFlow<StatisticsUiState> = combine(
         partA,
-        chartFlow,
-        appsFlow,
+        partB,
         validationRows,
         feasibility
-    ) { a, chart, apps, valRows, feas ->
+    ) { a, b, valRows, feas ->
         StatisticsUiState(
             selectedFilter = a.filter,
             timeRange = a.range,
@@ -106,8 +134,13 @@ class StatisticsViewModel @Inject constructor(
             txBytes = a.totals.second,
             wifiBytes = a.wifi.first + a.wifi.second,
             mobileBytes = a.mobile.first + a.mobile.second,
-            chartPoints = chart,
-            topApps = apps.take(10),
+            chartPoints = b.chart,
+            chartGrouping = b.grouping,
+            granularity = b.granularity,
+            resolvedGranularity = UsageBucketing.resolveGranularity(a.range, b.granularity),
+            networkSlices = b.networkSlices,
+            appsInRange = b.apps,
+            topApps = b.apps.take(10),
             validationRows = valRows,
             feasibilityStatus = feas
         )
@@ -120,6 +153,14 @@ class StatisticsViewModel @Inject constructor(
     fun selectTimeRange(range: TimeRangeFilter) {
         timeRange.value = range
         refreshValidationAndDiagnostics()
+    }
+
+    fun selectChartGrouping(grouping: ChartGrouping) {
+        chartGrouping.value = grouping
+    }
+
+    fun selectGranularity(granularity: BucketGranularity) {
+        this.granularity.value = granularity
     }
 
     fun refreshValidationAndDiagnostics() {
@@ -136,5 +177,13 @@ class StatisticsViewModel @Inject constructor(
         val totals: Pair<Long, Long>,
         val wifi: Pair<Long, Long>,
         val mobile: Pair<Long, Long>
+    )
+
+    private data class PartB(
+        val chart: List<TimeSeriesUsagePoint>,
+        val networkSlices: List<NetworkUsageSlice>,
+        val apps: List<AppUsageSummary>,
+        val grouping: ChartGrouping,
+        val granularity: BucketGranularity
     )
 }

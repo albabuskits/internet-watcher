@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
+    <!-- In-app update check against the public GitHub release feed -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Hands the downloaded signed APK to the system package installer -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Required on Android 10-15 to retrieve non-redacted Wi-Fi SSID/BSSID via NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

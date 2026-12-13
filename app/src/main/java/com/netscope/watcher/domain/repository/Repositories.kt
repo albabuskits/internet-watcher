@@ -3,12 +3,14 @@ package com.netscope.watcher.domain.repository
 import com.netscope.watcher.domain.model.AppNetworkBreakdownRow
 import com.netscope.watcher.domain.model.AppRecord
 import com.netscope.watcher.domain.model.AppUsageSummary
+import com.netscope.watcher.domain.model.BucketGranularity
 import com.netscope.watcher.domain.model.DataLimit
 import com.netscope.watcher.domain.model.DiagnosticEvent
 import com.netscope.watcher.domain.model.FeasibilityStatus
 import com.netscope.watcher.domain.model.NetworkFilter
 import com.netscope.watcher.domain.model.NetworkRecord
 import com.netscope.watcher.domain.model.NetworkSession
+import com.netscope.watcher.domain.model.NetworkUsageSlice
 import com.netscope.watcher.domain.model.SortOrder
 import com.netscope.watcher.domain.model.ThemeMode
 import com.netscope.watcher.domain.model.TimeRangeFilter
@@ -43,8 +45,15 @@ interface AppUsageRepository {
     fun observeUsageTimeSeries(
         networkFilter: NetworkFilter,
         timeRangeFilter: TimeRangeFilter,
-        appId: Long? = null
+        appId: Long? = null,
+        granularity: BucketGranularity = BucketGranularity.AUTO
     ): Flow<List<TimeSeriesUsagePoint>>
+
+    fun observeNetworkUsageSlices(
+        networkFilter: NetworkFilter,
+        timeRangeFilter: TimeRangeFilter
+    ): Flow<List<NetworkUsageSlice>>
+
 
     fun observeAppDetails(appId: Long): Flow<AppRecord?>
 
