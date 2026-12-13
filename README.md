@@ -21,6 +21,7 @@ Instead of lumping all Wi-Fi consumption together, NetScope isolates every netwo
    - **Networks & Network Dashboard**: Permanent history of all discovered Wi-Fi & Mobile networks (never deleted when out of range), session counts, top apps per SSID, and custom network labeling.
    - **Live Traffic**: Real-time `TrafficStats` DL/UL speed waveform, foreground service (`specialUse`) with optional persistent speed notification, and live accounting audit log.
    - **Statistics & Validation Report**: Last Hour, Today, Yesterday, 7 Days, 30 Days, This Month, Previous Month, Custom Date Range, plus a live comparison against Android's system-reported totals and Phase 1 Feasibility Probe status.
+   - **Usage Explorer (custom date-range bars)**: pick any two dates and read usage as a scrollable bar chart with three switchable groupings — **by time** (auto day → week → month buckets for long ranges, with a manual Day/Week/Month switch), **by Wi-Fi SSID / SIM**, and **by app** — each bar tappable with an exact Download/Upload value and a full byte breakdown list underneath. Picked dates are resolved as full local calendar days, so time zones never clip the first or last hours.
 4. **Data Limits, Alerts, Export & Local Backup**
    - Configure monthly limits globally, per SSID, for Mobile Data, or per app-on-SSID with Warning (e.g. 80%) and Critical (95%) notifications.
    - Export Apps, Networks, and Historical Session reports to CSV, and create/restore validated local SQLite backups — 100% offline, no account or cloud required.

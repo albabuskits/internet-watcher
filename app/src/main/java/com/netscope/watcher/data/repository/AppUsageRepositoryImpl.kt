@@ -1,27 +1,27 @@
 package com.netscope.watcher.data.repository
 
 import com.netscope.watcher.data.db.dao.AppDao
-import com.netscope.watcher.data.db.dao.SnapshotSeriesRow
 import com.netscope.watcher.data.db.dao.TrafficDao
 import com.netscope.watcher.data.repository.RepositoryMappers.toDomain
 import com.netscope.watcher.domain.model.AppNetworkBreakdownRow
 import com.netscope.watcher.domain.model.AppRecord
 import com.netscope.watcher.domain.model.AppUsageSummary
+import com.netscope.watcher.domain.model.BucketGranularity
 import com.netscope.watcher.domain.model.NetworkFilter
 import com.netscope.watcher.domain.model.NetworkType
+import com.netscope.watcher.domain.model.NetworkUsageSlice
 import com.netscope.watcher.domain.model.SortOrder
 import com.netscope.watcher.domain.model.TimeRangeFilter
 import com.netscope.watcher.domain.model.TimeSeriesUsagePoint
 import com.netscope.watcher.domain.model.ValidationComparisonRow
 import com.netscope.watcher.domain.repository.AppUsageRepository
+import com.netscope.watcher.domain.util.TimestampedBytes
+import com.netscope.watcher.domain.util.UsageBucketing
 import com.netscope.watcher.engine.collector.SystemStatsCollector
 import com.netscope.watcher.engine.collector.TransportKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -85,10 +85,14 @@ class AppUsageRepositoryImpl @Inject constructor(
     override fun observeUsageTimeSeries(
         networkFilter: NetworkFilter,
         timeRangeFilter: TimeRangeFilter,
-        appId: Long?
+        appId: Long?,
+        granularity: BucketGranularity
     ): Flow<List<TimeSeriesUsagePoint>> {
         val (start, end) = timeRangeFilter.resolveRange()
         val params = RepositoryMappers.toSqlParams(networkFilter)
+        val zone = ZoneId.systemDefault()
+        val effectiveGranularity =
+            UsageBucketing.resolveGranularity(timeRangeFilter, granularity, zone = zone)
         return trafficDao.observeSnapshotsInRange(
             startTime = start,
             endTime = end,
@@ -97,7 +101,41 @@ class AppUsageRepositoryImpl @Inject constructor(
             simSlot = params.simSlot,
             appId = appId ?: -1L
         ).map { rows ->
-            bucketSeries(rows, timeRangeFilter, start, end)
+            UsageBucketing.bucket(
+                samples = rows.map {
+                    TimestampedBytes(it.timestamp, it.receivedBytes, it.transmittedBytes)
+                },
+                startMillis = start,
+                endMillis = end,
+                granularity = effectiveGranularity,
+                zone = zone
+            )
+        }
+    }
+
+    override fun observeNetworkUsageSlices(
+        networkFilter: NetworkFilter,
+        timeRangeFilter: TimeRangeFilter
+    ): Flow<List<NetworkUsageSlice>> {
+        val (start, end) = timeRangeFilter.resolveRange()
+        val params = RepositoryMappers.toSqlParams(networkFilter)
+        return trafficDao.observeNetworkUsageInRange(
+            startTime = start,
+            endTime = end,
+            filterType = params.filterType,
+            networkId = params.networkId,
+            simSlot = params.simSlot
+        ).map { rows ->
+            rows.map { row ->
+                NetworkUsageSlice(
+                    networkId = row.networkId,
+                    networkName = row.networkName,
+                    networkType = RepositoryMappers.toNetworkType(row.networkType),
+                    simSlotIndex = row.simSlotIndex,
+                    receivedBytes = row.receivedBytes,
+                    transmittedBytes = row.transmittedBytes
+                )
+            }
         }
     }
 
@@ -156,71 +194,5 @@ class AppUsageRepositoryImpl @Inject constructor(
                 explanation = "System Mobile total reflects kernel cellular interface bytes across all SIMs; minor lag (~15s-120s) can occur until OS stats poll flushes."
             )
         )
-    }
-
-    private fun bucketSeries(
-        rows: List<SnapshotSeriesRow>,
-        filter: TimeRangeFilter,
-        startMillis: Long,
-        endMillis: Long
-    ): List<TimeSeriesUsagePoint> {
-        val zone = ZoneId.systemDefault()
-        return when (filter) {
-            TimeRangeFilter.LastHour -> {
-                val bucketMs = 5 * 60_000L
-                val firstBucket = (startMillis / bucketMs) * bucketMs
-                val grouped = rows.groupBy { (it.timestamp / bucketMs) * bucketMs }
-                val fmt = DateTimeFormatter.ofPattern("HH:mm")
-                val points = mutableListOf<TimeSeriesUsagePoint>()
-                var cursor = firstBucket
-                while (cursor <= endMillis) {
-                    val items = grouped[cursor].orEmpty()
-                    val label = Instant.ofEpochMilli(cursor).atZone(zone).format(fmt)
-                    points += TimeSeriesUsagePoint(
-                        bucketEpochMillis = cursor,
-                        label = label,
-                        receivedBytes = items.sumOf { it.receivedBytes },
-                        transmittedBytes = items.sumOf { it.transmittedBytes }
-                    )
-                    cursor += bucketMs
-                }
-                points
-            }
-
-            TimeRangeFilter.Today, TimeRangeFilter.Yesterday -> {
-                val dayStart = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalDate()
-                val grouped = rows.groupBy { Instant.ofEpochMilli(it.timestamp).atZone(zone).hour }
-                (0..23).map { hour ->
-                    val items = grouped[hour].orEmpty()
-                    val epoch = dayStart.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
-                    TimeSeriesUsagePoint(
-                        bucketEpochMillis = epoch,
-                        label = "%02d".format(hour),
-                        receivedBytes = items.sumOf { it.receivedBytes },
-                        transmittedBytes = items.sumOf { it.transmittedBytes }
-                    )
-                }
-            }
-
-            else -> {
-                val startDay = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalDate()
-                val endDay = Instant.ofEpochMilli(endMillis).atZone(zone).toLocalDate()
-                val grouped = rows.groupBy { Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate() }
-                val fmt = DateTimeFormatter.ofPattern("MMM d")
-                val points = mutableListOf<TimeSeriesUsagePoint>()
-                var day: LocalDate = startDay
-                while (!day.isAfter(endDay)) {
-                    val items = grouped[day].orEmpty()
-                    points += TimeSeriesUsagePoint(
-                        bucketEpochMillis = day.atStartOfDay(zone).toInstant().toEpochMilli(),
-                        label = day.format(fmt),
-                        receivedBytes = items.sumOf { it.receivedBytes },
-                        transmittedBytes = items.sumOf { it.transmittedBytes }
-                    )
-                    day = day.plusDays(1)
-                }
-                points
-            }
-        }
     }
 }
