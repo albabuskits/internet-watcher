@@ -117,7 +117,7 @@ fun NetworkSelectorBar(
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text(
-                        text = "Active Scope Filter",
+                        text = "Showing usage for",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -127,6 +127,11 @@ fun NetworkSelectorBar(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Tap to change network",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

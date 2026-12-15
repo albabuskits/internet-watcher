@@ -84,10 +84,10 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text("NetScope", style = MaterialTheme.typography.headlineLarge)
                     Text(
-                        "Per-SSID & Mobile Telemetry",
+                        "See how much data each Wi-Fi and app uses",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -95,9 +95,24 @@ fun DashboardScreen(
                 IconButton(onClick = viewModel::refreshNow) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Sync stats now",
+                        contentDescription = "Refresh usage now",
                         tint = MaterialTheme.colorScheme.primary
                     )
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("How to use NetScope", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("1. Pick a network filter below (one Wi-Fi, all Wi-Fi, or mobile).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("2. The cards show live speed and totals for that selection.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("3. Use Apps, Networks, Stats, and Settings for details, history, and backups.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

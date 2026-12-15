@@ -80,10 +80,10 @@ fun NetworksScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Column {
-                Text("Network History", style = MaterialTheme.typography.headlineSmall)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Networks", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "All discovered Wi-Fi SSIDs & Mobile SIMs remain preserved permanently",
+                    "Every Wi-Fi and mobile network you used. Tap one to see its history and top apps.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

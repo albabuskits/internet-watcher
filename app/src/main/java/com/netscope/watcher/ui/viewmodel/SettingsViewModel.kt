@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.netscope.watcher.data.backup.RestoreRecoveryRequiredException
 import com.netscope.watcher.data.db.dao.AppDao
 import com.netscope.watcher.domain.model.AppRecord
 import com.netscope.watcher.domain.model.DataLimit
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -48,10 +50,14 @@ data class SettingsUiState(
     val feasibilityStatus: FeasibilityStatus? = null
 )
 
+enum class BackupOperation { BACKING_UP, RESTORING }
+
 sealed interface SettingsSideEffect {
     data class ShareFile(val file: File, val mimeType: String, val title: String) : SettingsSideEffect
     data class Message(val text: String) : SettingsSideEffect
+    data class ConfirmRestore(val uri: Uri, val fileName: String) : SettingsSideEffect
     data object RestartRequiredAfterRestore : SettingsSideEffect
+    data class RestoreRecoveryRequired(val message: String) : SettingsSideEffect
 }
 
 @HiltViewModel
@@ -69,6 +75,9 @@ class SettingsViewModel @Inject constructor(
     private val feasibilityFlow = MutableStateFlow<FeasibilityStatus?>(null)
     private val _sideEffects = MutableSharedFlow<SettingsSideEffect>()
     val sideEffects: SharedFlow<SettingsSideEffect> = _sideEffects.asSharedFlow()
+
+    private val _backupOperation = MutableStateFlow<BackupOperation?>(null)
+    val backupOperation: StateFlow<BackupOperation?> = _backupOperation.asStateFlow()
 
     init {
         refreshSystemInfo()
@@ -179,12 +188,15 @@ class SettingsViewModel @Inject constructor(
 
     fun createBackup() {
         viewModelScope.launch(Dispatchers.IO) {
+            _backupOperation.value = BackupOperation.BACKING_UP
             try {
                 val file = File(context.cacheDir, "backups/netscope_backup_${System.currentTimeMillis()}.db")
                 backupRepository.createDatabaseBackup(file)
                 _sideEffects.emit(SettingsSideEffect.ShareFile(file, "application/octet-stream", "Save NetScope Backup"))
             } catch (e: Exception) {
-                _sideEffects.emit(SettingsSideEffect.Message("Backup failed: ${e.message}"))
+                _sideEffects.emit(SettingsSideEffect.Message("Backup failed: ${e.message ?: "unknown error"}"))
+            } finally {
+                _backupOperation.value = null
             }
         }
     }
@@ -195,6 +207,7 @@ class SettingsViewModel @Inject constructor(
      */
     fun createBackupToUri(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
+            _backupOperation.value = BackupOperation.BACKING_UP
             var temp: File? = null
             try {
                 temp = File(context.cacheDir, "backups/netscope_backup_${System.currentTimeMillis()}.db")
@@ -213,12 +226,22 @@ class SettingsViewModel @Inject constructor(
                 if (savedBytes <= 0L) throw IllegalStateException("Backup file was empty")
                 val name = displayNameFor(uri)
                 _sideEffects.emit(
-                    SettingsSideEffect.Message("Backup saved: $name (${ByteFormatter.formatBytes(savedBytes)})")
+                    SettingsSideEffect.Message("Backup saved to $name (${ByteFormatter.formatBytes(savedBytes)}). Keep this .db file safe.")
                 )
             } catch (e: Exception) {
                 temp?.delete()
-                _sideEffects.emit(SettingsSideEffect.Message("Backup failed: ${e.message}"))
+                _sideEffects.emit(SettingsSideEffect.Message("Backup failed: ${e.message ?: "unknown error"}"))
+            } finally {
+                _backupOperation.value = null
             }
+        }
+    }
+
+    /** User picked a file; ask for confirmation before overwriting local data. */
+    fun requestRestoreFromUri(uri: Uri) {
+        val name = displayNameFor(uri)
+        viewModelScope.launch {
+            _sideEffects.emit(SettingsSideEffect.ConfirmRestore(uri = uri, fileName = name))
         }
     }
 
@@ -232,21 +255,39 @@ class SettingsViewModel @Inject constructor(
 
     fun restoreBackupFromUri(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
+            _backupOperation.value = BackupOperation.RESTORING
+            val temp = File(context.cacheDir, "backups/restore_candidate.db")
             try {
-                val temp = File(context.cacheDir, "backups/restore_candidate.db")
                 temp.parentFile?.mkdirs()
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     temp.outputStream().use { output -> input.copyTo(output) }
-                } ?: throw IllegalStateException("Could not open selected file")
+                } ?: throw IllegalStateException("Could not open the selected file")
+
                 val res = backupRepository.restoreDatabaseBackup(temp)
-                temp.delete()
+                runCatching { temp.delete() }
                 if (res.isSuccess) {
                     _sideEffects.emit(SettingsSideEffect.RestartRequiredAfterRestore)
                 } else {
-                    _sideEffects.emit(SettingsSideEffect.Message("Restore failed: ${res.exceptionOrNull()?.message}"))
+                    val error = res.exceptionOrNull()
+                    if (error is RestoreRecoveryRequiredException) {
+                        _sideEffects.emit(
+                            SettingsSideEffect.RestoreRecoveryRequired(
+                                error.message ?: "Restore failed. Restart NetScope to continue."
+                            )
+                        )
+                    } else {
+                        _sideEffects.emit(
+                            SettingsSideEffect.Message(
+                                "Restore failed: ${error?.message ?: "invalid backup"}"
+                            )
+                        )
+                    }
                 }
             } catch (e: Exception) {
-                _sideEffects.emit(SettingsSideEffect.Message("Restore error: ${e.message}"))
+                runCatching { temp.delete() }
+                _sideEffects.emit(SettingsSideEffect.Message("Restore failed: ${e.message ?: "could not read file"}"))
+            } finally {
+                _backupOperation.value = null
             }
         }
     }
