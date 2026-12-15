@@ -101,7 +101,7 @@ jobs:
       # Publishes the signed APK to GitHub Releases so installed apps can find it
       # automatically. Only main builds publish; PR builds stay artifacts-only.
       - name: Publish GitHub Release
-        if: github.event_name != 'pull_request' && github.ref_name == 'main'
+        if: github.event_name != 'pull_request' && (github.ref_name == 'main' || github.ref_name == 'master')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

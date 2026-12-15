@@ -113,9 +113,16 @@ fun StatisticsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Statistics & Reports", style = MaterialTheme.typography.headlineSmall)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Stats", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        "Pick a time range and compare usage by day, network, or app.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(onClick = viewModel::refreshValidationAndDiagnostics) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh validation", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh stats", tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }

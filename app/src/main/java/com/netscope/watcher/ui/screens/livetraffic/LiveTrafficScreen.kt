@@ -72,10 +72,10 @@ fun LiveTrafficScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("Live Traffic", style = MaterialTheme.typography.headlineSmall)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Live", style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        "Real-time throughput & active SSID session monitor",
+                        "Watch current download/upload speed in real time.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

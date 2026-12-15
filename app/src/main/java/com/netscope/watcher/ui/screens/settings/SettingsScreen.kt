@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,8 +63,10 @@ import com.netscope.watcher.ui.permissions.PermissionHelper
 import com.netscope.watcher.ui.theme.AmberMobile
 import com.netscope.watcher.ui.theme.CrimsonAlert
 import com.netscope.watcher.ui.theme.EmeraldUpload
+import com.netscope.watcher.ui.viewmodel.BackupOperation
 import com.netscope.watcher.ui.viewmodel.SettingsSideEffect
 import com.netscope.watcher.ui.viewmodel.SettingsViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
 @Composable
@@ -73,14 +76,27 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val backupOperation by viewModel.backupOperation.collectAsStateWithLifecycle()
     var showAddLimitDialog by remember { mutableStateOf(false) }
-    var showRestartDialog by remember { mutableStateOf(false) }
+    var showRestartDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingRestore by remember { mutableStateOf<Pair<android.net.Uri, String>?>(null) }
+    var recoveryMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val restartApp: () -> Unit = {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            context.startActivity(launchIntent)
+        }
+        // Hard restart so the restored Room database is reopened cleanly.
+        android.os.Process.killProcess(android.os.Process.myPid())
+    }
 
     val restoreLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            viewModel.restoreBackupFromUri(uri)
+            viewModel.requestRestoreFromUri(uri)
         }
     }
 
@@ -98,8 +114,14 @@ fun SettingsScreen(
                 is SettingsSideEffect.Message -> {
                     Toast.makeText(context, effect.text, Toast.LENGTH_LONG).show()
                 }
+                is SettingsSideEffect.ConfirmRestore -> {
+                    pendingRestore = effect.uri to effect.fileName
+                }
                 is SettingsSideEffect.RestartRequiredAfterRestore -> {
                     showRestartDialog = true
+                }
+                is SettingsSideEffect.RestoreRecoveryRequired -> {
+                    recoveryMessage = effect.message
                 }
                 is SettingsSideEffect.ShareFile -> {
                     val uri = FileProvider.getUriForFile(
@@ -118,6 +140,21 @@ fun SettingsScreen(
         }
     }
 
+    // Restore has already closed the Room database, so restart even if the
+    // dialog is ignored. The short delay lets the confirmation be read.
+    LaunchedEffect(showRestartDialog) {
+        if (showRestartDialog) {
+            delay(2500)
+            restartApp()
+        }
+    }
+    LaunchedEffect(recoveryMessage) {
+        if (recoveryMessage != null) {
+            delay(5000)
+            restartApp()
+        }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -126,7 +163,14 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("Settings & Controls", style = MaterialTheme.typography.headlineSmall)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Settings", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Backups, appearance, data limits, and permissions.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         // Theme & Monitoring Settings
@@ -264,7 +308,7 @@ fun SettingsScreen(
             }
         }
 
-        // Export & Local Backup
+        // Backup & restore
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -274,52 +318,87 @@ fun SettingsScreen(
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Export & Local Backup", style = MaterialTheme.typography.titleSmall)
+                    Text("Backup & restore", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "All telemetry stays 100% local on your device. No account or cloud sync required.",
+                        "Save a full copy of your NetScope data (networks, sessions, per-app usage history, and limits). Everything stays on your device.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (backupOperation != null) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(
+                            if (backupOperation == BackupOperation.RESTORING) {
+                                "Restoring your backup. Keep NetScope open."
+                            } else {
+                                "Creating your backup. Keep NetScope open."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Button(
+                        enabled = backupOperation == null,
+                        onClick = {
+                            backupLauncher.launch(
+                                BackupNaming.suggestedBackupFileName(System.currentTimeMillis())
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Save backup to phone storage")
+                    }
                     Text(
-                        "Backup DB opens the system file picker so you can save the database anywhere you like — Downloads, Documents, an SD card, or another app's folder.",
+                        "Tip: save it in Downloads or Documents so you can find it later.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        enabled = backupOperation == null,
+                        onClick = { restoreLauncher.launch(arrayOf("application/octet-stream", "application/x-sqlite3", "*/*")) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Restore from backup file")
+                    }
+                    Text(
+                        "Restoring replaces the data on this device with the selected backup and then restarts NetScope. Use a .db file created by NetScope.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(
+                        enabled = backupOperation == null,
+                        onClick = viewModel::createBackup,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Share backup instead", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+
+        // Export
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Export reports (CSV)", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "CSV files are for spreadsheets; they are not backups and cannot be restored.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedButton(onClick = viewModel::exportAppsCsv, modifier = Modifier.fillMaxWidth()) {
-                        Text("Export Application Usage (CSV)")
+                        Text("Export app usage (CSV)")
                     }
                     OutlinedButton(onClick = viewModel::exportNetworksCsv, modifier = Modifier.fillMaxWidth()) {
-                        Text("Export Per-SSID Network Usage (CSV)")
+                        Text("Export network usage (CSV)")
                     }
                     OutlinedButton(onClick = viewModel::exportSessionsCsv, modifier = Modifier.fillMaxWidth()) {
-                        Text("Export Historical Session Report (CSV)")
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                backupLauncher.launch(
-                                    BackupNaming.suggestedBackupFileName(System.currentTimeMillis())
-                                )
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Backup DB")
-                        }
-                        OutlinedButton(
-                            onClick = { restoreLauncher.launch(arrayOf("*/*")) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Restore DB")
-                        }
-                    }
-                    TextButton(
-                        onClick = viewModel::createBackup,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Share Backup File Instead", style = MaterialTheme.typography.bodySmall)
+                        Text("Export sessions (CSV)")
                     }
                 }
             }
@@ -373,23 +452,53 @@ fun SettingsScreen(
         )
     }
 
-    if (showRestartDialog) {
+    if (pendingRestore != null) {
+        val (uri, name) = pendingRestore!!
         AlertDialog(
-            onDismissRequest = {},
-            title = { Text("Backup Restored") },
-            text = { Text("NetScope restored your local database backup. Restart the app now to reload all historical records cleanly.") },
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("Restore backup?") },
+            text = {
+                Text(
+                    "This will replace the data currently on this device with the backup \"$name\". " +
+                        "Your current networks, app usage history, and limits will be overwritten by the backup. " +
+                        "The app will restart after the restore finishes."
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                        if (launchIntent != null) {
-                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                            context.startActivity(launchIntent)
-                        }
-                        Runtime.getRuntime().exit(0)
+                        pendingRestore = null
+                        viewModel.restoreBackupFromUri(uri)
                     }
-                ) {
-                    Text("Restart Now")
+                ) { Text("Restore & restart") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestore = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showRestartDialog) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Backup restored") },
+            text = { Text("Your backup was restored successfully. NetScope will restart now to load the restored data.") },
+            confirmButton = {
+                TextButton(onClick = restartApp) {
+                    Text("Restart now")
+                }
+            }
+        )
+    }
+
+    if (recoveryMessage != null) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Restore failed") },
+            text = { Text(recoveryMessage!!) },
+            confirmButton = {
+                TextButton(onClick = restartApp) {
+                    Text("Restart NetScope")
                 }
             }
         )
