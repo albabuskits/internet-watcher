@@ -31,6 +31,6 @@
   - Update `app/build.gradle.kts` to `versionCode = 8`, `versionName = "1.7.0"` (keeping `applicationId = "com.netscope.watcher"` and release signing config intact for seamless in-place updates).
   - Update `.github/workflows/android-build.yml` release notes for `v1.7.0` and `README.md` if applicable.
 
-- [ ] **Step 5: Push to GitHub & Run Release Workflow**
+- [x] **Step 5: Push to GitHub & Run Release Workflow**
   - Verify `git diff` and commit all changes cleanly to `main`.
   - Push to `origin main` and monitor `.github/workflows/android-build.yml` until tests, lint, APK builds, and `v1.7.0` GitHub Release complete successfully.
