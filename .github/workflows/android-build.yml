@@ -118,9 +118,8 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- New update notification alert in the notification bar when a newer release is published (checked on launch/resume and periodically in the background); tapping the notification opens the update prompt."
-            echo "- Enhanced update pop-up dialog: now shows APK file size before and during download, download percentage with a live progress bar, current speed, and estimated time remaining (ETA)."
-            echo "- Includes all v1.7.0 features: live notification speed bar with instant Bits/s <-> Bytes/s toggle, Today's Wi-Fi & Mobile usage totals in the notification, and refreshed UI across Home, Live, Apps, Networks, and Settings."
+            echo "- Live speed number in the top status bar: dynamically renders the real-time speed value and unit (B/s, K/s, M/s or bps, Kbps, Mbps) directly into the status bar notification icon so you can see the speed even when the notification shade is closed."
+            echo "- Includes all v1.8.0 features: update notification alert in the notification bar, APK file size + percentage + ETA in the update dialog, live notification speed bar with Bits/s <-> Bytes/s toggle, and Today's Wi-Fi & Mobile usage totals."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then

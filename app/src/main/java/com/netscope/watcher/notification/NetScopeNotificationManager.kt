@@ -24,7 +24,8 @@ import javax.inject.Singleton
 
 @Singleton
 class NetScopeNotificationManager @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val speedIconRenderer: StatusBarSpeedIconRenderer
 ) : AlertNotifier {
 
     companion object {
@@ -115,8 +116,11 @@ class NetScopeNotificationManager @Inject constructor(
         }
         val toggleLabel = if (speedUnit == SpeedUnit.BYTES) "Switch to Bits/s" else "Switch to Bytes/s"
 
+        val totalBps = (downloadBps + uploadBps).coerceAtLeast(0L)
+        val statusIcon = speedIconRenderer.render(totalBps, speedUnit)
+
         return NotificationCompat.Builder(context, CHANNEL_LIVE_MONITOR)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setSmallIcon(statusIcon)
             .setContentTitle("NetScope • $networkName")
             .setContentText(compactText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))

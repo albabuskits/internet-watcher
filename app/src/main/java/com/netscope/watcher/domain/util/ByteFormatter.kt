@@ -7,6 +7,7 @@ import kotlin.math.pow
 
 object ByteFormatter {
     private val units = arrayOf("B", "KB", "MB", "GB", "TB")
+    private val compactByteSpeedUnits = arrayOf("B/s", "K/s", "M/s", "G/s", "T/s")
     private val bitUnits = arrayOf("bps", "Kbps", "Mbps", "Gbps", "Tbps")
 
     fun formatBytes(bytes: Long): String {
@@ -31,6 +32,38 @@ object ByteFormatter {
             SpeedUnit.BYTES -> "${formatBytes(bytesPerSecond)}/s"
             SpeedUnit.BITS -> formatBitsPerSecond(bytesPerSecond)
         }
+
+    /**
+     * Formats throughput into compact (value, unit) strings (e.g. "1.2" to "M/s"
+     * or "9.6" to "Mbps") sized for a 24dp monochrome status bar notification icon.
+     */
+    fun formatCompactSpeedParts(
+        bytesPerSecond: Long,
+        unit: SpeedUnit = SpeedUnit.BYTES
+    ): Pair<String, String> {
+        if (bytesPerSecond <= 0L) {
+            return "0" to if (unit == SpeedUnit.BITS) "bps" else "B/s"
+        }
+
+        val (step, labels, initialValue) = when (unit) {
+            SpeedUnit.BYTES -> Triple(1024.0, compactByteSpeedUnits, bytesPerSecond.toDouble())
+            SpeedUnit.BITS -> Triple(1000.0, bitUnits, bytesPerSecond.toDouble() * 8.0)
+        }
+
+        var value = initialValue
+        var idx = 0
+        while (value >= 999.5 && idx < labels.lastIndex) {
+            value /= step
+            idx++
+        }
+
+        val numberText = when {
+            idx == 0 -> String.format(Locale.US, "%.0f", value)
+            value < 9.95 -> String.format(Locale.US, "%.1f", value)
+            else -> String.format(Locale.US, "%.0f", value)
+        }
+        return numberText to labels[idx]
+    }
 
     private fun formatScaledValue(value: Double, isBaseUnit: Boolean, unitLabel: String): String =
         if (value >= 100.0 || isBaseUnit) {

@@ -61,3 +61,16 @@
   - Add unit tests for `DownloadProgressTracker` / `DownloadProgress` percentage & ETA calculations.
   - Bump `app/build.gradle.kts` to `versionCode = 9`, `versionName = "1.8.0"` (keeping `applicationId = "com.netscope.watcher"` and permanent release signing).
   - Update `.github/workflows/android-build.yml` release notes for `v1.8.0`, push to `origin main`, and monitor workflow until `v1.8.0` release succeeds.
+
+---
+
+# NetScope v1.9.0 Implementation TODO (Live Status Bar Speed Number Icon)
+
+- [x] **Step 10: Dynamic Status Bar Speed Bitmap Icon (`IconCompat.createWithBitmap`)**
+  - Add `formatCompactSpeedParts(bytesPerSecond, unit)` in `ByteFormatter` (producing compact 2-line `(value, unit)` pairs for `Bytes/s` and `Bits/s`, with unit tests).
+  - Create `StatusBarSpeedIconRenderer` rendering a crisp monochrome `96x96` `ARGB_8888` bitmap (`Color.WHITE` on `Color.TRANSPARENT`) with auto-fitted top value + bottom unit and caching.
+  - Update `NetScopeNotificationManager.buildLiveMonitorNotification(...)` to use `.setSmallIcon(iconCompat)` rendered from live speed (`downloadBps + uploadBps`) in the user's selected `SpeedUnit` so the speed number appears directly in the top status bar when the notification shade is closed.
+
+- [ ] **Step 11: Tests, Versioning (`v1.9.0`), Push & Release Workflow**
+  - Add unit tests for `ByteFormatter.formatCompactSpeedParts(...)` in `DomainAndSpeedTest.kt`.
+  - Bump `app/build.gradle.kts` to `versionCode = 10`, `versionName = "1.9.0"`, update `.github/workflows/android-build.yml` release notes, push to `origin main`, and verify the GitHub Actions build & `v1.9.0` release succeed.
