@@ -57,7 +57,7 @@
     - Determinate `LinearProgressIndicator` + percentage (`61%`).
     - Estimated time remaining (`Est. remaining: 3s`) + live download speed.
 
-- [ ] **Step 9: Tests, Versioning (`v1.8.0`), Push & Release Workflow**
+- [x] **Step 9: Tests, Versioning (`v1.8.0`), Push & Release Workflow**
   - Add unit tests for `DownloadProgressTracker` / `DownloadProgress` percentage & ETA calculations.
   - Bump `app/build.gradle.kts` to `versionCode = 9`, `versionName = "1.8.0"` (keeping `applicationId = "com.netscope.watcher"` and permanent release signing).
   - Update `.github/workflows/android-build.yml` release notes for `v1.8.0`, push to `origin main`, and monitor workflow until `v1.8.0` release succeeds.
