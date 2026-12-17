@@ -1,11 +1,16 @@
 package com.netscope.watcher.ui.viewmodel
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
 import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.netscope.watcher.data.backup.RestoreRecoveryRequiredException
+import com.netscope.watcher.data.repository.RepositoryMappers.toDomain
 import com.netscope.watcher.data.db.dao.AppDao
 import com.netscope.watcher.domain.model.AppRecord
 import com.netscope.watcher.domain.model.DataLimit
@@ -21,10 +26,12 @@ import com.netscope.watcher.domain.repository.DiagnosticRepository
 import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
 import com.netscope.watcher.domain.util.ByteFormatter
-import com.netscope.watcher.data.repository.RepositoryMappers.toDomain
+import com.netscope.watcher.util.launchSafely
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -35,7 +42,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
@@ -108,22 +115,22 @@ class SettingsViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), SettingsUiState())
 
     fun refreshSystemInfo() {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launchSafely(Dispatchers.IO) {
             appsFlow.value = appDao.getAllApps().map { it.toDomain() }.sortedBy { it.applicationName.lowercase() }
             feasibilityFlow.value = diagnosticRepository.runFeasibilityProbe()
         }
     }
 
     fun setThemeMode(mode: ThemeMode) {
-        viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
+        viewModelScope.launchSafely { preferencesRepository.setThemeMode(mode) }
     }
 
     fun setLiveNotification(enabled: Boolean) {
-        viewModelScope.launch { preferencesRepository.setLiveNotificationEnabled(enabled) }
+        viewModelScope.launchSafely { preferencesRepository.setLiveNotificationEnabled(enabled) }
     }
 
     fun setPollingInterval(seconds: Int) {
-        viewModelScope.launch { preferencesRepository.setPollingIntervalSeconds(seconds) }
+        viewModelScope.launchSafely { preferencesRepository.setPollingIntervalSeconds(seconds) }
     }
 
     fun saveLimit(
@@ -135,7 +142,7 @@ class SettingsViewModel @Inject constructor(
         criticalPct: Int
     ) {
         if (limitGb <= 0.0) return
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launchSafely(Dispatchers.IO) {
             val bytes = (limitGb * 1_073_741_824.0).toLong()
             dataLimitRepository.upsertLimit(
                 DataLimit(
@@ -154,15 +161,15 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun toggleLimit(limitId: Long, enabled: Boolean) {
-        viewModelScope.launch { dataLimitRepository.toggleLimit(limitId, enabled) }
+        viewModelScope.launchSafely { dataLimitRepository.toggleLimit(limitId, enabled) }
     }
 
     fun deleteLimit(limitId: Long) {
-        viewModelScope.launch { dataLimitRepository.deleteLimit(limitId) }
+        viewModelScope.launchSafely { dataLimitRepository.deleteLimit(limitId) }
     }
 
     fun exportAppsCsv() {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launchSafely(Dispatchers.IO) {
             val filter = preferencesRepository.selectedNetworkFilter.first()
             val file = File(context.cacheDir, "exports/netscope_apps_${System.currentTimeMillis()}.csv")
             backupRepository.exportAppsCsv(filter, TimeRangeFilter.Last30Days, file)
@@ -171,7 +178,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun exportNetworksCsv() {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launchSafely(Dispatchers.IO) {
             val file = File(context.cacheDir, "exports/netscope_networks_${System.currentTimeMillis()}.csv")
             backupRepository.exportNetworksCsv(TimeRangeFilter.Last30Days, file)
             _sideEffects.emit(SettingsSideEffect.ShareFile(file, "text/csv", "Export Per-SSID Usage CSV"))
@@ -179,7 +186,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun exportSessionsCsv() {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launchSafely(Dispatchers.IO) {
             val file = File(context.cacheDir, "exports/netscope_sessions_${System.currentTimeMillis()}.csv")
             backupRepository.exportHistoricalSessionsCsv(TimeRangeFilter.Last30Days, file)
             _sideEffects.emit(SettingsSideEffect.ShareFile(file, "text/csv", "Export Historical Report CSV"))
@@ -187,12 +194,14 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun createBackup() {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launchSafely(Dispatchers.IO) {
             _backupOperation.value = BackupOperation.BACKING_UP
             try {
                 val file = File(context.cacheDir, "backups/netscope_backup_${System.currentTimeMillis()}.db")
                 backupRepository.createDatabaseBackup(file)
                 _sideEffects.emit(SettingsSideEffect.ShareFile(file, "application/octet-stream", "Save NetScope Backup"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _sideEffects.emit(SettingsSideEffect.Message("Backup failed: ${e.message ?: "unknown error"}"))
             } finally {
@@ -206,7 +215,7 @@ class SettingsViewModel @Inject constructor(
      * system storage picker (internal storage, SD card, or any DocumentsProvider).
      */
     fun createBackupToUri(uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launchSafely(Dispatchers.IO) {
             _backupOperation.value = BackupOperation.BACKING_UP
             var temp: File? = null
             try {
@@ -228,6 +237,9 @@ class SettingsViewModel @Inject constructor(
                 _sideEffects.emit(
                     SettingsSideEffect.Message("Backup saved to $name (${ByteFormatter.formatBytes(savedBytes)}). Keep this .db file safe.")
                 )
+            } catch (e: CancellationException) {
+                temp?.delete()
+                throw e
             } catch (e: Exception) {
                 temp?.delete()
                 _sideEffects.emit(SettingsSideEffect.Message("Backup failed: ${e.message ?: "unknown error"}"))
@@ -240,7 +252,7 @@ class SettingsViewModel @Inject constructor(
     /** User picked a file; ask for confirmation before overwriting local data. */
     fun requestRestoreFromUri(uri: Uri) {
         val name = displayNameFor(uri)
-        viewModelScope.launch {
+        viewModelScope.launchSafely {
             _sideEffects.emit(SettingsSideEffect.ConfirmRestore(uri = uri, fileName = name))
         }
     }
@@ -253,8 +265,27 @@ class SettingsViewModel @Inject constructor(
         ?: uri.lastPathSegment
         ?: "NetScope backup"
 
+    /**
+     * Restore closes the Room singleton, so the process must restart afterwards
+     * even if the ViewModel or Activity goes away mid-restore (for example on
+     * rotation or when the user leaves the screen). The UI normally restarts
+     * within a few seconds; this app-level fallback guarantees it still happens.
+     */
+    private fun scheduleRestartFallback(delayMillis: Long = 10_000L) {
+        Handler(Looper.getMainLooper()).postDelayed({
+            runCatching {
+                val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                if (launchIntent != null) {
+                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    context.startActivity(launchIntent)
+                }
+            }
+            Process.killProcess(Process.myPid())
+        }, delayMillis)
+    }
+
     fun restoreBackupFromUri(uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launchSafely(Dispatchers.IO) {
             _backupOperation.value = BackupOperation.RESTORING
             val temp = File(context.cacheDir, "backups/restore_candidate.db")
             try {
@@ -263,8 +294,21 @@ class SettingsViewModel @Inject constructor(
                     temp.outputStream().use { output -> input.copyTo(output) }
                 } ?: throw IllegalStateException("Could not open the selected file")
 
-                val res = backupRepository.restoreDatabaseBackup(temp)
-                runCatching { temp.delete() }
+                // Swapping the database closes the Room singleton, so from the
+                // moment restore starts it must run to completion and arm the
+                // restart fallback even if the ViewModel is cleared meanwhile.
+                // NonCancellable also prevents withContext's prompt-cancellation
+                // check from discarding the completed result on the way out.
+                val res = withContext(NonCancellable) {
+                    val result = backupRepository.restoreDatabaseBackup(temp)
+                    runCatching { temp.delete() }
+                    if (result.isSuccess || result.exceptionOrNull() is RestoreRecoveryRequiredException) {
+                        // The database has been closed/swapped: make sure the app
+                        // restarts even if this coroutine is cancelled right now.
+                        scheduleRestartFallback()
+                    }
+                    result
+                }
                 if (res.isSuccess) {
                     _sideEffects.emit(SettingsSideEffect.RestartRequiredAfterRestore)
                 } else {
@@ -283,6 +327,9 @@ class SettingsViewModel @Inject constructor(
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                runCatching { temp.delete() }
+                throw e
             } catch (e: Exception) {
                 runCatching { temp.delete() }
                 _sideEffects.emit(SettingsSideEffect.Message("Restore failed: ${e.message ?: "could not read file"}"))

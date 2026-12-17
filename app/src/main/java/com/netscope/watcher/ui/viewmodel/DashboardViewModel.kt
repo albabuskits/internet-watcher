@@ -16,6 +16,7 @@ import com.netscope.watcher.domain.repository.PreferencesRepository
 import com.netscope.watcher.engine.collector.ActiveNetworkProbe
 import com.netscope.watcher.engine.reconciler.AccountingEngine
 import com.netscope.watcher.engine.reconciler.LiveMonitorCoordinator
+import com.netscope.watcher.util.launchSafely
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,7 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class DashboardUiState(
@@ -58,7 +58,7 @@ class DashboardViewModel @Inject constructor(
 ) : ViewModel() {
 
     init {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launchSafely(Dispatchers.IO) {
             networkProbe.refreshNow()
             liveMonitorCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = true)
         }
@@ -138,13 +138,13 @@ class DashboardViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), DashboardUiState())
 
     fun selectFilter(filter: NetworkFilter) {
-        viewModelScope.launch {
+        viewModelScope.launchSafely {
             preferencesRepository.setSelectedNetworkFilter(filter)
         }
     }
 
     fun refreshNow() {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launchSafely(Dispatchers.IO) {
             networkProbe.restartObserving()
             accountingEngine.pollNow()
             liveMonitorCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = true)

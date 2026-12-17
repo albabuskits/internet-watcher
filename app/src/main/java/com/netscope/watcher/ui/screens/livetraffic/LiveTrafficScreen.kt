@@ -40,6 +40,7 @@ import com.netscope.watcher.ui.components.AppIconImage
 import com.netscope.watcher.ui.components.ConfidenceBadge
 import com.netscope.watcher.ui.components.LiveSpeedSparklineChart
 import com.netscope.watcher.ui.components.StatusPill
+import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.screens.dashboard.EmptyInfoCard
 import com.netscope.watcher.ui.theme.AmberMobile
 import com.netscope.watcher.ui.theme.CrimsonAlert
@@ -128,7 +129,8 @@ fun LiveTrafficScreen(
                         Text("Show speed notification", style = MaterialTheme.typography.bodyMedium)
                         Switch(
                             checked = state.persistentNotificationEnabled,
-                            onCheckedChange = viewModel::setNotificationEnabled
+                            onCheckedChange = viewModel::setNotificationEnabled,
+                            modifier = Modifier.netScopeFocusRing(RoundedCornerShape(16.dp))
                         )
                     }
 
@@ -141,7 +143,9 @@ fun LiveTrafficScreen(
                             containerColor = if (live.isMonitoringServiceRunning) CrimsonAlert else MaterialTheme.colorScheme.primary
                         ),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .netScopeFocusRing(RoundedCornerShape(12.dp))
                     ) {
                         Icon(
                             imageVector = if (live.isMonitoringServiceRunning) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
@@ -235,6 +239,7 @@ fun LiveTrafficScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                        .netScopeFocusRing(RoundedCornerShape(14.dp))
                         .clickable { onOpenAppDetails(summary.app.id) }
                 ) {
                     Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

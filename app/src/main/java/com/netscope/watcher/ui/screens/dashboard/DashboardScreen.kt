@@ -53,6 +53,7 @@ import com.netscope.watcher.ui.components.NetworkSelectorBar
 import com.netscope.watcher.ui.components.ProportionalSplitBar
 import com.netscope.watcher.ui.components.StatusPill
 import com.netscope.watcher.ui.components.TrafficTimelineVicoChart
+import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.theme.AmberMobile
 import com.netscope.watcher.ui.theme.CyanDownload
 import com.netscope.watcher.ui.theme.EmeraldUpload
@@ -92,7 +93,10 @@ fun DashboardScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = viewModel::refreshNow) {
+                IconButton(
+                    onClick = viewModel::refreshNow,
+                    modifier = Modifier.netScopeFocusRing(CircleShape)
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "Refresh usage now",
@@ -113,6 +117,7 @@ fun DashboardScreen(
                     Text("1. Pick a network filter below (one Wi-Fi, all Wi-Fi, or mobile).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("2. The cards show live speed and totals for that selection.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("3. Use Apps, Networks, Stats, and Settings for details, history, and backups.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("4. NetScope monitors and alerts only — it does not block app connections. Details in Settings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -135,6 +140,7 @@ fun DashboardScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                    .netScopeFocusRing(RoundedCornerShape(18.dp))
                     .clickable(enabled = currentRec != null) {
                         currentRec?.let { onOpenNetworkDetails(it.id) }
                     }
@@ -205,6 +211,7 @@ fun DashboardScreen(
                     if (active?.isIdentityDegraded == true && active.networkType == NetworkType.WIFI) {
                         TextButton(
                             onClick = onOpenPermissionsSetup,
+                            modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp)),
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                         ) {
                             Text("Fix SSID Permissions")
@@ -398,6 +405,7 @@ private fun DashboardAppRow(
         modifier = Modifier
             .fillMaxWidth()
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+            .netScopeFocusRing(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -443,6 +451,7 @@ private fun RecentSessionRow(
         modifier = Modifier
             .fillMaxWidth()
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+            .netScopeFocusRing(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
     ) {
         Row(

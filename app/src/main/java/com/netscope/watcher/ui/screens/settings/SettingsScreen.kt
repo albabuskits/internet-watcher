@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -59,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.netscope.watcher.domain.model.ThemeMode
 import com.netscope.watcher.domain.util.BackupNaming
 import com.netscope.watcher.domain.util.ByteFormatter
+import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.permissions.PermissionHelper
 import com.netscope.watcher.ui.theme.AmberMobile
 import com.netscope.watcher.ui.theme.CrimsonAlert
@@ -189,7 +192,8 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = state.themeMode == mode,
                                 onClick = { viewModel.setThemeMode(mode) },
-                                label = { Text(mode.label) }
+                                label = { Text(mode.label) },
+                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp))
                             )
                         }
                     }
@@ -205,7 +209,8 @@ fun SettingsScreen(
                         }
                         Switch(
                             checked = state.liveNotificationEnabled,
-                            onCheckedChange = viewModel::setLiveNotification
+                            onCheckedChange = viewModel::setLiveNotification,
+                            modifier = Modifier.netScopeFocusRing(RoundedCornerShape(16.dp))
                         )
                     }
 
@@ -215,7 +220,8 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = state.pollingIntervalSeconds == sec,
                                 onClick = { viewModel.setPollingInterval(sec) },
-                                label = { Text("${sec}s") }
+                                label = { Text("${sec}s") },
+                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp))
                             )
                         }
                     }
@@ -233,7 +239,8 @@ fun SettingsScreen(
                 Text("Data Limits & Alerts", style = MaterialTheme.typography.titleMedium)
                 Button(
                     onClick = { showAddLimitDialog = true },
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(10.dp))
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
@@ -291,9 +298,13 @@ fun SettingsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Switch(
                                     checked = limit.enabled,
-                                    onCheckedChange = { viewModel.toggleLimit(limit.id, it) }
+                                    onCheckedChange = { viewModel.toggleLimit(limit.id, it) },
+                                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(16.dp))
                                 )
-                                IconButton(onClick = { viewModel.deleteLimit(limit.id) }) {
+                                IconButton(
+                                    onClick = { viewModel.deleteLimit(limit.id) },
+                                    modifier = Modifier.netScopeFocusRing(CircleShape)
+                                ) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Delete limit", tint = CrimsonAlert)
                                 }
                             }
@@ -343,7 +354,9 @@ fun SettingsScreen(
                                 BackupNaming.suggestedBackupFileName(System.currentTimeMillis())
                             )
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .netScopeFocusRing(RoundedCornerShape(20.dp))
                     ) {
                         Text("Save backup to phone storage")
                     }
@@ -355,7 +368,9 @@ fun SettingsScreen(
                     OutlinedButton(
                         enabled = backupOperation == null,
                         onClick = { restoreLauncher.launch(arrayOf("application/octet-stream", "application/x-sqlite3", "*/*")) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .netScopeFocusRing(RoundedCornerShape(20.dp))
                     ) {
                         Text("Restore from backup file")
                     }
@@ -367,7 +382,9 @@ fun SettingsScreen(
                     TextButton(
                         enabled = backupOperation == null,
                         onClick = viewModel::createBackup,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .netScopeFocusRing(RoundedCornerShape(20.dp))
                     ) {
                         Text("Share backup instead", style = MaterialTheme.typography.bodySmall)
                     }
@@ -391,13 +408,28 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    OutlinedButton(onClick = viewModel::exportAppsCsv, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = viewModel::exportAppsCsv,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .netScopeFocusRing(RoundedCornerShape(20.dp))
+                    ) {
                         Text("Export app usage (CSV)")
                     }
-                    OutlinedButton(onClick = viewModel::exportNetworksCsv, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = viewModel::exportNetworksCsv,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .netScopeFocusRing(RoundedCornerShape(20.dp))
+                    ) {
                         Text("Export network usage (CSV)")
                     }
-                    OutlinedButton(onClick = viewModel::exportSessionsCsv, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = viewModel::exportSessionsCsv,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .netScopeFocusRing(RoundedCornerShape(20.dp))
+                    ) {
                         Text("Export sessions (CSV)")
                     }
                 }
@@ -415,27 +447,62 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Permissions & System Access", style = MaterialTheme.typography.titleSmall)
-                    OutlinedButton(onClick = onOpenOnboarding, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = onOpenOnboarding,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .netScopeFocusRing(RoundedCornerShape(20.dp))
+                    ) {
                         Text("Review Permission Onboarding Checklist")
                     }
                     OutlinedButton(
                         onClick = { context.startActivity(PermissionHelper.usageAccessSettingsIntent(context)) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .netScopeFocusRing(RoundedCornerShape(20.dp))
                     ) {
                         Text("Open Android Usage Access Settings")
                     }
                     OutlinedButton(
                         onClick = { context.startActivity(PermissionHelper.appSettingsIntent(context)) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .netScopeFocusRing(RoundedCornerShape(20.dp))
                     ) {
                         Text("Open App Location Settings (Background SSID)")
                     }
                     OutlinedButton(
                         onClick = { context.startActivity(PermissionHelper.batteryOptimizationIntent(context)) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .netScopeFocusRing(RoundedCornerShape(20.dp))
                     ) {
                         Text("Allow Unrestricted Battery Usage")
                     }
+                }
+            }
+        }
+
+        // Honest scope note: no blocking controls are shown because stock
+        // Android does not allow a non-root, non-VPN app to block per-app traffic.
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .netScopeFocusRing(RoundedCornerShape(16.dp))
+                    // Focusable so D-pad remote users on TV can reach and scroll
+                    // to this final note even though it has no action button.
+                    .focusable()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Per-app blocking — not included in this version", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "NetScope does not block apps from using Wi-Fi or mobile data. Stock Android has no public API that lets a non-root app block another app's network access without running a VPN or proxy, and NetScope stays passive and VPN-free so it never interferes with your connections. You can still track every app per network, set data limits, and receive alerts. Blocking is left out until it can be added with a clearly disclosed method and your explicit consent.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -469,11 +536,15 @@ fun SettingsScreen(
                     onClick = {
                         pendingRestore = null
                         viewModel.restoreBackupFromUri(uri)
-                    }
+                    },
+                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp))
                 ) { Text("Restore & restart") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingRestore = null }) { Text("Cancel") }
+                TextButton(
+                    onClick = { pendingRestore = null },
+                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp))
+                ) { Text("Cancel") }
             }
         )
     }
@@ -484,7 +555,10 @@ fun SettingsScreen(
             title = { Text("Backup restored") },
             text = { Text("Your backup was restored successfully. NetScope will restart now to load the restored data.") },
             confirmButton = {
-                TextButton(onClick = restartApp) {
+                TextButton(
+                    onClick = restartApp,
+                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp))
+                ) {
                     Text("Restart now")
                 }
             }
@@ -497,7 +571,10 @@ fun SettingsScreen(
             title = { Text("Restore failed") },
             text = { Text(recoveryMessage!!) },
             confirmButton = {
-                TextButton(onClick = restartApp) {
+                TextButton(
+                    onClick = restartApp,
+                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp))
+                ) {
                     Text("Restart NetScope")
                 }
             }
@@ -545,6 +622,7 @@ private fun AddDataLimitDialog(
                         onDismissRequest = { netExpanded = false }
                     ) {
                         DropdownMenuItem(
+                            modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp)),
                             text = { Text("All Networks (Monthly Total)") },
                             onClick = {
                                 selectedNetId = null
@@ -553,6 +631,7 @@ private fun AddDataLimitDialog(
                             }
                         )
                         DropdownMenuItem(
+                            modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp)),
                             text = { Text("Mobile Data Total") },
                             onClick = {
                                 selectedNetId = null
@@ -562,6 +641,7 @@ private fun AddDataLimitDialog(
                         )
                         state.networks.forEach { net ->
                             DropdownMenuItem(
+                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp)),
                                 text = { Text("${net.networkName} (${net.networkType.name})") },
                                 onClick = {
                                     selectedNetId = net.id
@@ -590,6 +670,7 @@ private fun AddDataLimitDialog(
                         onDismissRequest = { appExpanded = false }
                     ) {
                         DropdownMenuItem(
+                            modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp)),
                             text = { Text("All Applications") },
                             onClick = {
                                 selectedAppId = null
@@ -599,6 +680,7 @@ private fun AddDataLimitDialog(
                         )
                         state.apps.take(40).forEach { app ->
                             DropdownMenuItem(
+                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp)),
                                 text = { Text(app.applicationName) },
                                 onClick = {
                                     selectedAppId = app.id
@@ -642,13 +724,17 @@ private fun AddDataLimitDialog(
                     val crit = (critText.toIntOrNull() ?: 95).coerceIn(warn, 100)
                     val label = if (selectedAppId != null) "$selectedAppLabel on $selectedNetLabel" else selectedNetLabel
                     onSave(selectedNetId, selectedAppId, label, gb, warn, crit)
-                }
+                },
+                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp))
             ) {
                 Text("Save Limit")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp))
+            ) { Text("Cancel") }
         }
     )
 }

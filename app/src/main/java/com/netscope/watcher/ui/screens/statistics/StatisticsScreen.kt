@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DateRange
@@ -57,6 +58,7 @@ import com.netscope.watcher.ui.components.ProportionalSplitBar
 import com.netscope.watcher.ui.components.StatusPill
 import com.netscope.watcher.ui.components.TimeRangeBar
 import com.netscope.watcher.ui.components.UsageBarChart
+import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.theme.AmberMobile
 import com.netscope.watcher.ui.theme.CyanDownload
 import com.netscope.watcher.ui.theme.EmeraldUpload
@@ -121,7 +123,10 @@ fun StatisticsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = viewModel::refreshValidationAndDiagnostics) {
+                IconButton(
+                    onClick = viewModel::refreshValidationAndDiagnostics,
+                    modifier = Modifier.netScopeFocusRing(CircleShape)
+                ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Refresh stats", tint = MaterialTheme.colorScheme.primary)
                 }
             }
@@ -205,7 +210,10 @@ fun StatisticsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        TextButton(onClick = { showRangeDialog = true }) {
+                        TextButton(
+                            onClick = { showRangeDialog = true },
+                            modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp))
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.DateRange,
                                 contentDescription = null,
@@ -225,6 +233,7 @@ fun StatisticsScreen(
                                 selected = state.chartGrouping == grouping,
                                 onClick = { viewModel.selectChartGrouping(grouping) },
                                 label = { Text(grouping.label, style = MaterialTheme.typography.labelMedium) },
+                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp)),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                                     selectedLabelColor = MaterialTheme.colorScheme.primary
@@ -250,6 +259,7 @@ fun StatisticsScreen(
                                     selected = chipSelected,
                                     onClick = { viewModel.selectGranularity(granularity) },
                                     label = { Text(granularity.label, style = MaterialTheme.typography.labelMedium) },
+                                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp)),
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                                         selectedLabelColor = MaterialTheme.colorScheme.primary
@@ -289,6 +299,7 @@ fun StatisticsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                    .netScopeFocusRing(RoundedCornerShape(12.dp))
                     .clickable { onOpenNetworkDetails(net.id) }
             ) {
                 Row(
@@ -320,6 +331,7 @@ fun StatisticsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                    .netScopeFocusRing(RoundedCornerShape(12.dp))
                     .clickable { onOpenAppDetails(appSummary.app.id) }
             ) {
                 Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

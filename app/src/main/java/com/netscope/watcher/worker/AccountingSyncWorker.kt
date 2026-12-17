@@ -9,8 +9,10 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.netscope.watcher.engine.collector.ActiveNetworkProbe
 import com.netscope.watcher.engine.reconciler.AccountingEngine
+import com.netscope.watcher.util.logError
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 @HiltWorker
@@ -28,7 +30,10 @@ class AccountingSyncWorker @AssistedInject constructor(
             accountingEngine.onNetworkChanged(current)
             accountingEngine.pollNow()
             Result.success()
-        } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logError("Accounting sync worker failed", e)
             Result.retry()
         }
     }

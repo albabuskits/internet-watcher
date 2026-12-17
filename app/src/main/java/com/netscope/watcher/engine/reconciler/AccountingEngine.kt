@@ -1,7 +1,7 @@
 package com.netscope.watcher.engine.reconciler
 
-import androidx.room.withTransaction
 import com.netscope.watcher.data.db.NetScopeDatabase
+import com.netscope.watcher.data.db.withSafeTransaction
 import com.netscope.watcher.data.db.entity.AccountingStateEntity
 import com.netscope.watcher.data.db.entity.AppEntity
 import com.netscope.watcher.data.db.entity.DataLimitEntity
@@ -95,7 +95,7 @@ class AccountingEngine @Inject constructor(
     suspend fun syncInstalledApps(nowMillis: Long = clock.currentTimeMillis()) {
         val discovered = appsProvider.getAllAppsByUid()
         if (discovered.isEmpty()) return
-        database.withTransaction {
+        database.withSafeTransaction {
             for ((uid, info) in discovered) {
                 val existing = appDao.getByUid(uid)
                 val packagesJson = json.encodeToString(info.sharedPackages)
@@ -396,7 +396,7 @@ class AccountingEngine @Inject constructor(
             TransportKind.MOBILE, anchor, emptyMap(), mobileQuery.countersByUid, isInitialSeeding = true
         )
 
-        database.withTransaction {
+        database.withSafeTransaction {
             val states = mutableListOf<AccountingStateEntity>()
             states += AccountingStateEntity(KEY_SEEDED, 1L, null, now)
             states += AccountingStateEntity(KEY_ANCHOR_MILLIS, anchor, null, now)
@@ -466,7 +466,7 @@ class AccountingEngine @Inject constructor(
         val epochDay = zoned.toLocalDate().toEpochDay()
         val hourOfDay = zoned.hour
 
-        database.withTransaction {
+        database.withSafeTransaction {
             val snapshotsToInsert = mutableListOf<TrafficSnapshotEntity>()
 
             for (uidDelta in deltaResult.deltas) {
@@ -563,7 +563,7 @@ class AccountingEngine @Inject constructor(
                 now
             )
         }
-        database.withTransaction {
+        database.withSafeTransaction {
             stateDao.deleteStatesByPrefix("${CURSOR_PREFIX}%")
             stateDao.upsertAll(states)
             stateDao.insertDiagnosticEvent(

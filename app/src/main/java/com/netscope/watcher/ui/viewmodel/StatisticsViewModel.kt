@@ -18,6 +18,7 @@ import com.netscope.watcher.domain.repository.DiagnosticRepository
 import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
 import com.netscope.watcher.domain.util.UsageBucketing
+import com.netscope.watcher.util.launchSafely
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +27,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class StatisticsUiState(
@@ -147,7 +147,7 @@ class StatisticsViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), StatisticsUiState())
 
     fun selectFilter(filter: NetworkFilter) {
-        viewModelScope.launch { preferencesRepository.setSelectedNetworkFilter(filter) }
+        viewModelScope.launchSafely { preferencesRepository.setSelectedNetworkFilter(filter) }
     }
 
     fun selectTimeRange(range: TimeRangeFilter) {
@@ -164,7 +164,7 @@ class StatisticsViewModel @Inject constructor(
     }
 
     fun refreshValidationAndDiagnostics() {
-        viewModelScope.launch {
+        viewModelScope.launchSafely {
             validationRows.value = appUsageRepository.getValidationComparison(timeRange.value)
             feasibility.value = diagnosticRepository.runFeasibilityProbe()
         }

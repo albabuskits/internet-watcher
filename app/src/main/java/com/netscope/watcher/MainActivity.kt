@@ -7,9 +7,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -18,6 +22,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.netscope.watcher.ui.adaptive.isTelevisionDevice
 import com.netscope.watcher.ui.components.UpdateAvailableDialog
 import com.netscope.watcher.ui.components.canInstallPackages
 import com.netscope.watcher.ui.components.launchApkInstaller
@@ -29,6 +34,7 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -38,6 +44,13 @@ class MainActivity : ComponentActivity() {
             val updateState by mainViewModel.updateState.collectAsStateWithLifecycle()
             val lifecycleOwner = LocalLifecycleOwner.current
             val context = LocalContext.current
+
+            // Compact widths (phones in portrait) keep the bottom navigation
+            // bar; medium/expanded widths (tablets, landscape phones, TVs) use
+            // a navigation rail. The content column is width-capped by the shell.
+            val windowSizeClass = calculateWindowSizeClass(this@MainActivity)
+            val useNavigationRail = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact
+            val isTv = remember { isTelevisionDevice() }
 
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
@@ -64,7 +77,9 @@ class MainActivity : ComponentActivity() {
                 } else {
                     NetScopeRootNav(
                         onboardingCompleted = onboarded,
-                        onCompleteOnboarding = mainViewModel::completeOnboarding
+                        onCompleteOnboarding = mainViewModel::completeOnboarding,
+                        useNavigationRail = useNavigationRail,
+                        isTv = isTv
                     )
                 }
 

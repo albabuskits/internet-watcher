@@ -14,8 +14,10 @@ import com.netscope.watcher.domain.util.VersionComparator
 import com.netscope.watcher.engine.collector.ActiveNetworkProbe
 import com.netscope.watcher.engine.reconciler.AccountingEngine
 import com.netscope.watcher.engine.reconciler.LiveMonitorCoordinator
+import com.netscope.watcher.util.launchSafely
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,7 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class MainShellState(
@@ -76,13 +77,13 @@ class MainViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), MainShellState())
 
     fun selectNetworkFilter(filter: NetworkFilter) {
-        viewModelScope.launch {
+        viewModelScope.launchSafely {
             preferencesRepository.setSelectedNetworkFilter(filter)
         }
     }
 
     fun completeOnboarding() {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launchSafely(Dispatchers.IO) {
             preferencesRepository.setOnboardingCompleted(true)
             accountingEngine.syncInstalledApps()
             networkProbe.restartObserving()
@@ -94,7 +95,7 @@ class MainViewModel @Inject constructor(
     }
 
     fun triggerSyncNow() {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launchSafely(Dispatchers.IO) {
             accountingEngine.syncInstalledApps()
             networkProbe.restartObserving()
             accountingEngine.pollNow()
@@ -103,7 +104,7 @@ class MainViewModel @Inject constructor(
     }
 
     fun onAppResumed() {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launchSafely(Dispatchers.IO) {
             networkProbe.restartObserving()
             accountingEngine.pollNow()
             liveMonitorCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = false)
@@ -117,15 +118,20 @@ class MainViewModel @Inject constructor(
         if (!force && now - lastUpdateCheckMillis < UPDATE_CHECK_INTERVAL_MS) return
         if (isCheckingUpdates) return
         isCheckingUpdates = true
-        viewModelScope.launch {
+        viewModelScope.launchSafely {
             // Only successful lookups count towards the throttle, so an offline
             // launch retries as soon as the app is resumed with connectivity.
-            val latest = runCatching { updateRepository.fetchLatestRelease() }
-                .getOrNull()
+            val latest = try {
+                updateRepository.fetchLatestRelease()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             isCheckingUpdates = false
-            if (latest == null) return@launch
+            if (latest == null) return@launchSafely
             lastUpdateCheckMillis = System.currentTimeMillis()
-            if (latest.versionName == dismissedVersion) return@launch
+            if (latest.versionName == dismissedVersion) return@launchSafely
             if (VersionComparator.isNewer(latest.versionName, currentVersionName())) {
                 _updateState.value = _updateState.value.copy(available = latest, error = null)
             }
@@ -141,20 +147,22 @@ class MainViewModel @Inject constructor(
         val info = _updateState.value.available ?: return
         if (_updateState.value.isDownloading) return
         _updateState.value = _updateState.value.copy(isDownloading = true, error = null)
-        viewModelScope.launch {
-            runCatching { updateRepository.downloadApk(info) }
-                .onSuccess { apk ->
-                    _updateState.value = _updateState.value.copy(
-                        isDownloading = false,
-                        downloadedApk = apk
-                    )
-                }
-                .onFailure { error ->
-                    _updateState.value = _updateState.value.copy(
-                        isDownloading = false,
-                        error = error.message ?: "Download failed"
-                    )
-                }
+        viewModelScope.launchSafely {
+            try {
+                val apk = updateRepository.downloadApk(info)
+                _updateState.value = _updateState.value.copy(
+                    isDownloading = false,
+                    downloadedApk = apk
+                )
+            } catch (e: CancellationException) {
+                _updateState.value = _updateState.value.copy(isDownloading = false)
+                throw e
+            } catch (e: Exception) {
+                _updateState.value = _updateState.value.copy(
+                    isDownloading = false,
+                    error = e.message ?: "Download failed"
+                )
+            }
         }
     }
 
