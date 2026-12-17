@@ -22,7 +22,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.netscope.watcher.service.NetworkMonitorService
 import com.netscope.watcher.ui.adaptive.isTelevisionDevice
+import com.netscope.watcher.ui.permissions.PermissionHelper
 import com.netscope.watcher.ui.components.UpdateAvailableDialog
 import com.netscope.watcher.ui.components.canInstallPackages
 import com.netscope.watcher.ui.components.launchApkInstaller
@@ -65,6 +67,15 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(shellState.onboardingCompleted) {
                 if (shellState.onboardingCompleted == true) {
                     mainViewModel.triggerSyncNow()
+                }
+            }
+
+            LaunchedEffect(shellState.onboardingCompleted, shellState.liveNotificationEnabled) {
+                if (shellState.onboardingCompleted == true &&
+                    shellState.liveNotificationEnabled &&
+                    PermissionHelper.inspect(context).notificationsGranted
+                ) {
+                    runCatching { NetworkMonitorService.start(context) }
                 }
             }
 

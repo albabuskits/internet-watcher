@@ -14,8 +14,10 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.netscope.watcher.MainActivity
 import com.netscope.watcher.R
+import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.engine.reconciler.AlertNotifier
+import com.netscope.watcher.service.NetworkMonitorService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -59,7 +61,11 @@ class NetScopeNotificationManager @Inject constructor(
     fun buildLiveMonitorNotification(
         networkName: String,
         downloadBps: Long,
-        uploadBps: Long
+        uploadBps: Long,
+        speedUnit: SpeedUnit = SpeedUnit.BYTES,
+        todayWifiBytes: Long = 0L,
+        todayMobileBytes: Long = 0L,
+        sessionBytes: Long = 0L
     ): Notification {
         ensureChannels()
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -72,17 +78,44 @@ class NetScopeNotificationManager @Inject constructor(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val dl = ByteFormatter.formatSpeed(downloadBps)
-        val ul = ByteFormatter.formatSpeed(uploadBps)
+        val toggleUnitIntent = Intent(context, NetworkMonitorService::class.java).apply {
+            action = NetworkMonitorService.ACTION_TOGGLE_SPEED_UNIT
+        }
+        val toggleUnitPendingIntent = PendingIntent.getService(
+            context,
+            1,
+            toggleUnitIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val dl = ByteFormatter.formatSpeed(downloadBps, speedUnit)
+        val ul = ByteFormatter.formatSpeed(uploadBps, speedUnit)
+        val wifiToday = ByteFormatter.formatBytes(todayWifiBytes)
+        val mobileToday = ByteFormatter.formatBytes(todayMobileBytes)
+        val totalToday = ByteFormatter.formatBytes(todayWifiBytes + todayMobileBytes)
+        val sessionFmt = ByteFormatter.formatBytes(sessionBytes)
+
+        val compactText = "↓ $dl  ↑ $ul  •  Wi-Fi $wifiToday | Mob $mobileToday"
+        val expandedText = buildString {
+            appendLine("Speed (${speedUnit.shortLabel}): ↓ $dl   ↑ $ul")
+            appendLine("Today Wi-Fi: $wifiToday   •   Mobile: $mobileToday")
+            append("Total Today: $totalToday   •   Session: $sessionFmt")
+        }
+        val toggleLabel = if (speedUnit == SpeedUnit.BYTES) "Switch to Bits/s" else "Switch to Bytes/s"
 
         return NotificationCompat.Builder(context, CHANNEL_LIVE_MONITOR)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle("NetScope • $networkName")
-            .setContentText("↓ $dl   ↑ $ul")
+            .setContentText(compactText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(pendingIntent)
+            .addAction(0, toggleLabel, toggleUnitPendingIntent)
             .build()
     }
 

@@ -51,6 +51,7 @@ import com.netscope.watcher.domain.model.NetworkRecord
 import com.netscope.watcher.domain.model.NetworkType
 import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.ui.components.AppIconImage
+import com.netscope.watcher.ui.components.ProportionalSplitBar
 import com.netscope.watcher.ui.components.StatusPill
 import com.netscope.watcher.ui.components.TimeRangeBar
 import com.netscope.watcher.ui.components.TrafficTimelineVicoChart
@@ -72,6 +73,12 @@ fun NetworksScreen(
     viewModel: NetworksViewModel = hiltViewModel()
 ) {
     val networks by viewModel.networks.collectAsStateWithLifecycle()
+    val totalWifiBytes = remember(networks) {
+        networks.filter { it.networkType == NetworkType.WIFI }.sumOf { it.totalBytes }
+    }
+    val totalMobileBytes = remember(networks) {
+        networks.filter { it.networkType == NetworkType.MOBILE }.sumOf { it.totalBytes }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -81,13 +88,46 @@ fun NetworksScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Networks", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Every Wi-Fi and mobile network you used. Tap one to see its history and top apps.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Networks", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        "Every Wi-Fi and mobile network you used. Tap one to see its history and top apps.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (networks.isNotEmpty()) {
+                    StatusPill("${networks.size} tracked", MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+
+        if (networks.isNotEmpty()) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("All-Time Network Split", style = MaterialTheme.typography.titleSmall)
+                        ProportionalSplitBar(
+                            leftLabel = "All Wi-Fi",
+                            leftBytes = totalWifiBytes,
+                            leftColor = IndigoWifi,
+                            rightLabel = "Mobile",
+                            rightBytes = totalMobileBytes,
+                            rightColor = AmberMobile
+                        )
+                    }
+                }
             }
         }
 

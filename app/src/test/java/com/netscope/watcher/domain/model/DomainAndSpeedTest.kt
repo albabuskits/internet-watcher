@@ -51,6 +51,12 @@ class DomainAndSpeedTest {
         assertEquals("512 B", ByteFormatter.formatBytes(512L))
         assertEquals("1.00 KB", ByteFormatter.formatBytes(1024L))
         assertEquals("1.00 MB/s", ByteFormatter.formatSpeed(1_048_576L))
+        assertEquals("1.00 MB/s", ByteFormatter.formatSpeed(1_048_576L, SpeedUnit.BYTES))
+        assertEquals("0 bps", ByteFormatter.formatSpeed(0L, SpeedUnit.BITS))
+        assertEquals("800 bps", ByteFormatter.formatSpeed(100L, SpeedUnit.BITS))
+        assertEquals("1.00 Kbps", ByteFormatter.formatSpeed(125L, SpeedUnit.BITS))
+        assertEquals("1.00 Mbps", ByteFormatter.formatSpeed(125_000L, SpeedUnit.BITS))
+        assertEquals("100 Mbps", ByteFormatter.formatSpeed(12_500_000L, SpeedUnit.BITS))
         assertEquals("1h 01m 05s", ByteFormatter.formatDuration(3_665_000L))
 
         val tracker = SpeedTracker()

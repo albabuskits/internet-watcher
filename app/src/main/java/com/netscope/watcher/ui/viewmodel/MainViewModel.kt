@@ -31,7 +31,8 @@ data class MainShellState(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val onboardingCompleted: Boolean? = null,
     val selectedFilter: NetworkFilter = NetworkFilter.AllNetworks,
-    val networks: List<NetworkRecord> = emptyList()
+    val networks: List<NetworkRecord> = emptyList(),
+    val liveNotificationEnabled: Boolean = true
 )
 
 data class UpdateUiState(
@@ -66,13 +67,15 @@ class MainViewModel @Inject constructor(
         preferencesRepository.themeMode,
         preferencesRepository.onboardingCompleted,
         preferencesRepository.selectedNetworkFilter,
-        networkRepository.observeAllNetworks()
-    ) { theme, onboarded, filter, networks ->
+        networkRepository.observeAllNetworks(),
+        preferencesRepository.liveNotificationEnabled
+    ) { theme, onboarded, filter, networks, liveNotif ->
         MainShellState(
             themeMode = theme,
             onboardingCompleted = onboarded,
             selectedFilter = filter,
-            networks = networks
+            networks = networks,
+            liveNotificationEnabled = liveNotif
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), MainShellState())
 

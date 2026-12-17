@@ -127,6 +127,8 @@ data class LiveTrafficState(
     val recentSpeedHistory: List<Pair<Long, Long>> = emptyList(),
     val recentActiveApps: List<AppUsageSummary> = emptyList(),
     val activeNetworkSessionBytes: Long = 0L,
+    val todayWifiBytes: Long = 0L,
+    val todayMobileBytes: Long = 0L,
     val lastPollTimestamp: Long? = null
 )
 

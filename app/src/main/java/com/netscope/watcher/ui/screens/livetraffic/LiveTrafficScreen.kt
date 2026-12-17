@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -35,10 +36,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.ui.components.AppIconImage
 import com.netscope.watcher.ui.components.ConfidenceBadge
 import com.netscope.watcher.ui.components.LiveSpeedSparklineChart
+import com.netscope.watcher.ui.components.ProportionalSplitBar
 import com.netscope.watcher.ui.components.StatusPill
 import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.screens.dashboard.EmptyInfoCard
@@ -46,6 +49,7 @@ import com.netscope.watcher.ui.theme.AmberMobile
 import com.netscope.watcher.ui.theme.CrimsonAlert
 import com.netscope.watcher.ui.theme.CyanDownload
 import com.netscope.watcher.ui.theme.EmeraldUpload
+import com.netscope.watcher.ui.theme.IndigoWifi
 import com.netscope.watcher.ui.viewmodel.LiveTrafficViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -126,12 +130,37 @@ fun LiveTrafficScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Show speed notification", style = MaterialTheme.typography.bodyMedium)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Top notification speed bar", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "Shows speed & Today's Wi-Fi / Mobile totals",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Switch(
                             checked = state.persistentNotificationEnabled,
                             onCheckedChange = viewModel::setNotificationEnabled,
                             modifier = Modifier.netScopeFocusRing(RoundedCornerShape(16.dp))
                         )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Speed unit", style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SpeedUnit.entries.forEach { unit ->
+                                FilterChip(
+                                    selected = state.speedUnit == unit,
+                                    onClick = { viewModel.setSpeedUnit(unit) },
+                                    label = { Text(unit.label) },
+                                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp))
+                                )
+                            }
+                        }
                     }
 
                     Button(
@@ -177,7 +206,7 @@ fun LiveTrafficScreen(
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text("Download Speed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            text = ByteFormatter.formatSpeed(live.downloadBytesPerSec),
+                            text = ByteFormatter.formatSpeed(live.downloadBytesPerSec, state.speedUnit),
                             style = MaterialTheme.typography.headlineSmall,
                             color = CyanDownload,
                             fontWeight = FontWeight.Bold
@@ -194,12 +223,47 @@ fun LiveTrafficScreen(
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text("Upload Speed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            text = ByteFormatter.formatSpeed(live.uploadBytesPerSec),
+                            text = ByteFormatter.formatSpeed(live.uploadBytesPerSec, state.speedUnit),
                             style = MaterialTheme.typography.headlineSmall,
                             color = EmeraldUpload,
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
+            }
+        }
+
+        // Today's Collected Usage Card (mirrors the top notification bar totals)
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Today's Collected Data", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = ByteFormatter.formatBytes(live.todayWifiBytes + live.todayMobileBytes),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    ProportionalSplitBar(
+                        leftLabel = "Wi-Fi",
+                        leftBytes = live.todayWifiBytes,
+                        leftColor = IndigoWifi,
+                        rightLabel = "Mobile",
+                        rightBytes = live.todayMobileBytes,
+                        rightColor = AmberMobile
+                    )
                 }
             }
         }
@@ -214,8 +278,11 @@ fun LiveTrafficScreen(
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Throughput Waveform (KB/s)", style = MaterialTheme.typography.titleSmall)
-                    LiveSpeedSparklineChart(speedHistory = live.recentSpeedHistory)
+                    Text("Throughput Waveform (${state.speedUnit.label})", style = MaterialTheme.typography.titleSmall)
+                    LiveSpeedSparklineChart(
+                        speedHistory = live.recentSpeedHistory,
+                        speedUnit = state.speedUnit
+                    )
                 }
             }
         }

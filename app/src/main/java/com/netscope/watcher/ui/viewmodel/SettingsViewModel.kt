@@ -18,6 +18,7 @@ import com.netscope.watcher.domain.model.DiagnosticEvent
 import com.netscope.watcher.domain.model.FeasibilityStatus
 import com.netscope.watcher.domain.model.NetworkFilter
 import com.netscope.watcher.domain.model.NetworkRecord
+import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.model.ThemeMode
 import com.netscope.watcher.domain.model.TimeRangeFilter
 import com.netscope.watcher.domain.repository.BackupRepository
@@ -26,6 +27,8 @@ import com.netscope.watcher.domain.repository.DiagnosticRepository
 import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
 import com.netscope.watcher.domain.util.ByteFormatter
+import com.netscope.watcher.service.NetworkMonitorService
+import com.netscope.watcher.ui.permissions.PermissionHelper
 import com.netscope.watcher.util.launchSafely
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -48,6 +51,7 @@ import javax.inject.Inject
 
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.DARK,
+    val speedUnit: SpeedUnit = SpeedUnit.BYTES,
     val liveNotificationEnabled: Boolean = true,
     val pollingIntervalSeconds: Int = 30,
     val limits: List<DataLimit> = emptyList(),
@@ -90,11 +94,19 @@ class SettingsViewModel @Inject constructor(
         refreshSystemInfo()
     }
 
+    private data class PrefsSnapshot(
+        val themeMode: ThemeMode,
+        val speedUnit: SpeedUnit,
+        val liveNotificationEnabled: Boolean,
+        val pollingIntervalSeconds: Int
+    )
+
     private val prefsPart = combine(
         preferencesRepository.themeMode,
+        preferencesRepository.speedUnit,
         preferencesRepository.liveNotificationEnabled,
         preferencesRepository.pollingIntervalSeconds
-    ) { t, n, p -> Triple(t, n, p) }
+    ) { theme, unit, notif, poll -> PrefsSnapshot(theme, unit, notif, poll) }
 
     val uiState: StateFlow<SettingsUiState> = combine(
         prefsPart,
@@ -104,9 +116,10 @@ class SettingsViewModel @Inject constructor(
         feasibilityFlow
     ) { prefs, limits, nets, apps, feas ->
         SettingsUiState(
-            themeMode = prefs.first,
-            liveNotificationEnabled = prefs.second,
-            pollingIntervalSeconds = prefs.third,
+            themeMode = prefs.themeMode,
+            speedUnit = prefs.speedUnit,
+            liveNotificationEnabled = prefs.liveNotificationEnabled,
+            pollingIntervalSeconds = prefs.pollingIntervalSeconds,
             limits = limits,
             networks = nets,
             apps = apps,
@@ -125,8 +138,23 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launchSafely { preferencesRepository.setThemeMode(mode) }
     }
 
+    fun setSpeedUnit(unit: SpeedUnit) {
+        viewModelScope.launchSafely { preferencesRepository.setSpeedUnit(unit) }
+    }
+
     fun setLiveNotification(enabled: Boolean) {
-        viewModelScope.launchSafely { preferencesRepository.setLiveNotificationEnabled(enabled) }
+        viewModelScope.launchSafely {
+            preferencesRepository.setLiveNotificationEnabled(enabled)
+            if (enabled) {
+                if (PermissionHelper.inspect(context).notificationsGranted) {
+                    runCatching { NetworkMonitorService.start(context) }
+                } else {
+                    _sideEffects.emit(SettingsSideEffect.Message("Grant Notifications permission to show the top speed bar."))
+                }
+            } else {
+                runCatching { NetworkMonitorService.stop(context) }
+            }
+        }
     }
 
     fun setPollingInterval(seconds: Int) {

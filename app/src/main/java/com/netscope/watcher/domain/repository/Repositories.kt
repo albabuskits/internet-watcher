@@ -12,6 +12,7 @@ import com.netscope.watcher.domain.model.NetworkRecord
 import com.netscope.watcher.domain.model.NetworkSession
 import com.netscope.watcher.domain.model.NetworkUsageSlice
 import com.netscope.watcher.domain.model.SortOrder
+import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.model.ThemeMode
 import com.netscope.watcher.domain.model.TimeRangeFilter
 import com.netscope.watcher.domain.model.TimeSeriesUsagePoint
@@ -81,12 +82,14 @@ interface DataLimitRepository {
 interface PreferencesRepository {
     val selectedNetworkFilter: Flow<NetworkFilter>
     val themeMode: Flow<ThemeMode>
+    val speedUnit: Flow<SpeedUnit>
     val liveNotificationEnabled: Flow<Boolean>
     val onboardingCompleted: Flow<Boolean>
     val pollingIntervalSeconds: Flow<Int>
 
     suspend fun setSelectedNetworkFilter(filter: NetworkFilter)
     suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setSpeedUnit(unit: SpeedUnit)
     suspend fun setLiveNotificationEnabled(enabled: Boolean)
     suspend fun setOnboardingCompleted(completed: Boolean)
     suspend fun setPollingIntervalSeconds(seconds: Int)

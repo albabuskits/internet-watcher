@@ -27,13 +27,16 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +64,10 @@ fun AppsScreen(
     viewModel: AppsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val totalFilteredBytes = remember(state.apps) { state.apps.sumOf { it.totalBytes } }
+    val maxAppBytes = remember(state.apps) {
+        state.apps.maxOfOrNull { it.totalBytes }?.coerceAtLeast(1L) ?: 1L
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -70,13 +77,25 @@ fun AppsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Apps", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "See which apps used the most data. Tap an app for details.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Apps", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        "See which apps used the most data. Tap an app for details.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (state.apps.isNotEmpty()) {
+                    StatusPill(
+                        label = "${state.apps.size} • ${ByteFormatter.formatBytes(totalFilteredBytes)}",
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
 
@@ -150,7 +169,11 @@ fun AppsScreen(
             }
         } else {
             items(state.apps, key = { it.app.id }) { item ->
-                AppUsageRowCard(item = item, onClick = { onOpenAppDetails(item.app.id) })
+                AppUsageRowCard(
+                    item = item,
+                    maxBytes = maxAppBytes,
+                    onClick = { onOpenAppDetails(item.app.id) }
+                )
             }
         }
     }
@@ -159,8 +182,12 @@ fun AppsScreen(
 @Composable
 private fun AppUsageRowCard(
     item: AppUsageSummary,
+    maxBytes: Long,
     onClick: () -> Unit
 ) {
+    val share = (item.totalBytes.toDouble() / maxBytes.coerceAtLeast(1L).toDouble())
+        .toFloat()
+        .coerceIn(0f, 1f)
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(16.dp),
@@ -229,6 +256,16 @@ private fun AppUsageRowCard(
                     }
                 }
             }
+
+            LinearProgressIndicator(
+                progress = { share },
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+            )
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ConfidenceBadge(item.primaryConfidence)

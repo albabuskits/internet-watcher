@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.model.TimeSeriesUsagePoint
 import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.ui.theme.CyanDownload
@@ -139,6 +140,7 @@ fun TrafficTimelineVicoChart(
 @Composable
 fun LiveSpeedSparklineChart(
     speedHistory: List<Pair<Long, Long>>,
+    speedUnit: SpeedUnit = SpeedUnit.BYTES,
     modifier: Modifier = Modifier
 ) {
     val modelProducer = remember { CartesianChartModelProducer() }
@@ -146,20 +148,29 @@ fun LiveSpeedSparklineChart(
         if (speedHistory.isEmpty()) List(12) { 0L to 0L } else speedHistory
     }
 
-    LaunchedEffect(samples) {
+    LaunchedEffect(samples, speedUnit) {
         modelProducer.runTransaction {
             lineSeries {
-                series(samples.map { (it.first.toDouble() / 1024.0).coerceAtLeast(0.0) })
-                series(samples.map { (it.second.toDouble() / 1024.0).coerceAtLeast(0.0) })
+                val scale: (Long) -> Double = { bytesPerSec ->
+                    when (speedUnit) {
+                        SpeedUnit.BYTES -> (bytesPerSec.toDouble() / 1024.0).coerceAtLeast(0.0)
+                        SpeedUnit.BITS -> (bytesPerSec.toDouble() * 8.0 / 1000.0).coerceAtLeast(0.0)
+                    }
+                }
+                series(samples.map { scale(it.first) })
+                series(samples.map { scale(it.second) })
             }
         }
     }
 
     val axisTextColor = MaterialTheme.colorScheme.onSurfaceVariant
     val labelComponent = rememberTextComponent(color = axisTextColor)
-    val startFormatter = remember {
+    val startFormatter = remember(speedUnit) {
         CartesianValueFormatter { _, y, _ ->
-            if (y >= 1024.0) "%.1fM/s".format(y / 1024.0) else "%.0fK/s".format(y)
+            when (speedUnit) {
+                SpeedUnit.BYTES -> if (y >= 1024.0) "%.1fM/s".format(y / 1024.0) else "%.0fK/s".format(y)
+                SpeedUnit.BITS -> if (y >= 1000.0) "%.1fMbps".format(y / 1000.0) else "%.0fKbps".format(y)
+            }
         }
     }
 

@@ -118,12 +118,10 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Crash fix: Room transactions and exclusive backup/restore are now serialized, and in-flight accounting transactions finish safely instead of failing with \"Cannot perform this operation because there is no current transaction\" when a background scope is cancelled or the database is restored."
-            echo "- Hardened background monitoring, periodic sync, media/boot receivers, and screen actions so transient database or network errors are logged or retried rather than crashing the app."
-            echo "- Responsive layout: phones keep bottom navigation; tablets, landscape phones, and TVs use a navigation rail with a centered, width-capped content column."
-            echo "- Android TV support: Leanback launcher entry, TV banner, remote-friendly spacing, and visible D-pad focus rings on navigation, cards, chips, buttons, and switches."
-            echo "- Room updated to 2.7.2."
-            echo "- Scope note: per-app Wi-Fi/mobile data blocking is not included in this version. Stock Android has no public API for a non-root, non-VPN app to block another app's traffic; NetScope stays passive, VPN-free, and honest about that limit. Per-app usage tracking, limits, alerts, and safe backup/restore remain."
+            echo "- Enhanced top notification bar: live Download & Upload speed with instant Bits/s <-> Bytes/s toggle directly from the notification action or inside the app, plus Today's collected Wi-Fi and Mobile data totals."
+            echo "- Automatic foreground speed bar startup when enabled and notification permission is granted."
+            echo "- UX/UI polish across Home, Live, Apps, Networks, and Settings: quick speed unit switch, collapsible guide, Today Wi-Fi/Mobile breakdown cards, and relative app usage bars while keeping existing data flow and D-pad/tablet/TV support intact."
+            echo "- Scope note: per-app Wi-Fi/mobile data blocking is not included because stock Android has no standalone non-root, non-VPN API for blocking other apps' sockets."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then

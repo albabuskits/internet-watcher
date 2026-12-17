@@ -5,10 +5,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.netscope.watcher.domain.model.DiagnosticEvent
 import com.netscope.watcher.domain.model.LiveTrafficState
+import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
 import com.netscope.watcher.engine.reconciler.LiveMonitorCoordinator
 import com.netscope.watcher.service.NetworkMonitorService
+import com.netscope.watcher.ui.permissions.PermissionHelper
 import com.netscope.watcher.util.launchSafely
 import com.netscope.watcher.util.logError
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,6 +29,7 @@ import javax.inject.Inject
 data class LiveTrafficUiState(
     val live: LiveTrafficState = LiveTrafficState(),
     val persistentNotificationEnabled: Boolean = true,
+    val speedUnit: SpeedUnit = SpeedUnit.BYTES,
     val diagnosticEvents: List<DiagnosticEvent> = emptyList()
 )
 
@@ -61,26 +64,44 @@ class LiveTrafficViewModel @Inject constructor(
     val uiState: StateFlow<LiveTrafficUiState> = combine(
         liveMonitorCoordinator.liveState,
         preferencesRepository.liveNotificationEnabled,
+        preferencesRepository.speedUnit,
         networkRepository.observeDiagnosticEvents(20)
-    ) { live, notifEnabled, events ->
+    ) { live, notifEnabled, unit, events ->
         LiveTrafficUiState(
             live = live,
             persistentNotificationEnabled = notifEnabled,
+            speedUnit = unit,
             diagnosticEvents = events
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), LiveTrafficUiState())
 
     fun startForegroundMonitor() {
-        NetworkMonitorService.start(context)
+        viewModelScope.launchSafely {
+            preferencesRepository.setLiveNotificationEnabled(true)
+            runCatching { NetworkMonitorService.start(context) }
+        }
     }
 
     fun stopForegroundMonitor() {
-        NetworkMonitorService.stop(context)
+        runCatching { NetworkMonitorService.stop(context) }
     }
 
     fun setNotificationEnabled(enabled: Boolean) {
         viewModelScope.launchSafely {
             preferencesRepository.setLiveNotificationEnabled(enabled)
+            if (enabled) {
+                if (PermissionHelper.inspect(context).notificationsGranted) {
+                    runCatching { NetworkMonitorService.start(context) }
+                }
+            } else {
+                runCatching { NetworkMonitorService.stop(context) }
+            }
+        }
+    }
+
+    fun setSpeedUnit(unit: SpeedUnit) {
+        viewModelScope.launchSafely {
+            preferencesRepository.setSpeedUnit(unit)
         }
     }
 }

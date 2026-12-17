@@ -1,5 +1,6 @@
 package com.netscope.watcher.ui.screens.dashboard
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,17 +23,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,9 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.netscope.watcher.domain.model.AppUsageSummary
-import com.netscope.watcher.domain.model.NetworkFilter
 import com.netscope.watcher.domain.model.NetworkSession
 import com.netscope.watcher.domain.model.NetworkType
+import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.ui.components.AppIconImage
 import com.netscope.watcher.ui.components.ConfidenceBadge
@@ -71,6 +80,10 @@ fun DashboardScreen(
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showGuide by rememberSaveable { mutableStateOf(false) }
+    val maxTopAppBytes = remember(state.topAppsToday) {
+        state.topAppsToday.maxOfOrNull { it.totalBytes }?.coerceAtLeast(1L) ?: 1L
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -88,36 +101,65 @@ fun DashboardScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("NetScope", style = MaterialTheme.typography.headlineLarge)
                     Text(
-                        "See how much data each Wi-Fi and app uses",
+                        "Per-SSID & mobile data telemetry",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(
-                    onClick = viewModel::refreshNow,
-                    modifier = Modifier.netScopeFocusRing(CircleShape)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Refresh usage now",
-                        tint = MaterialTheme.colorScheme.primary
+                    FilterChip(
+                        selected = state.speedUnit == SpeedUnit.BITS,
+                        onClick = viewModel::toggleSpeedUnit,
+                        label = {
+                            Text(
+                                text = state.speedUnit.shortLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        },
+                        modifier = Modifier.netScopeFocusRing(RoundedCornerShape(10.dp))
                     )
+                    IconButton(
+                        onClick = { showGuide = !showGuide },
+                        modifier = Modifier.netScopeFocusRing(CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = "How to use NetScope",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = viewModel::refreshNow,
+                        modifier = Modifier.netScopeFocusRing(CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh usage now",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
 
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("How to use NetScope", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text("1. Pick a network filter below (one Wi-Fi, all Wi-Fi, or mobile).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("2. The cards show live speed and totals for that selection.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("3. Use Apps, Networks, Stats, and Settings for details, history, and backups.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("4. NetScope monitors and alerts only — it does not block app connections. Details in Settings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AnimatedVisibility(visible = showGuide) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("How to use NetScope", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("1. Pick a network filter below (one Wi-Fi, all Wi-Fi, or mobile).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("2. Tap B/s or bps at the top (or on the notification bar) to switch speed units.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("3. Use Apps, Networks, Stats, and Settings for details, history, limits, and backups.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("4. NetScope monitors and alerts only — stock Android does not allow blocking app traffic without VPN or root.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -130,7 +172,7 @@ fun DashboardScreen(
             )
         }
 
-        // Current Active Network + Live Speed Card
+        // Current Active Network + Live Speed Hero Card
         item {
             val active = state.liveState.activeNetwork
             val currentRec = state.currentNetworkRecord
@@ -139,13 +181,18 @@ fun DashboardScreen(
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                    .border(
+                        width = 1.dp,
+                        color = if (active != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                        else MaterialTheme.colorScheme.outline,
+                        shape = RoundedCornerShape(18.dp)
+                    )
                     .netScopeFocusRing(RoundedCornerShape(18.dp))
                     .clickable(enabled = currentRec != null) {
                         currentRec?.let { onOpenNetworkDetails(it.id) }
                     }
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -162,6 +209,7 @@ fun DashboardScreen(
                             Text(
                                 text = active?.displayName ?: "No Active Internet Network",
                                 style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -178,18 +226,20 @@ fun DashboardScreen(
                         SpeedMetric(
                             label = "Download",
                             speedBps = state.liveState.downloadBytesPerSec,
+                            speedUnit = state.speedUnit,
                             color = CyanDownload,
                             isDownload = true
                         )
                         SpeedMetric(
                             label = "Upload",
                             speedBps = state.liveState.uploadBytesPerSec,
+                            speedUnit = state.speedUnit,
                             color = EmeraldUpload,
                             isDownload = false
                         )
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = "Current Network Total",
+                                text = "Network All-Time",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -199,6 +249,27 @@ fun DashboardScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Today Wi-Fi: ${ByteFormatter.formatBytes(state.wifiTodayBytes)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = IndigoWifi,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Today Mobile: ${ByteFormatter.formatBytes(state.mobileTodayBytes)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AmberMobile,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
 
                     active?.qualityNotes?.let { note ->
@@ -303,6 +374,7 @@ fun DashboardScreen(
             items(state.topAppsToday, key = { it.app.id }) { summary ->
                 DashboardAppRow(
                     summary = summary,
+                    maxBytes = maxTopAppBytes,
                     onClick = { onOpenAppDetails(summary.app.id) }
                 )
             }
@@ -339,6 +411,7 @@ fun DashboardScreen(
 private fun SpeedMetric(
     label: String,
     speedBps: Long,
+    speedUnit: SpeedUnit,
     color: Color,
     isDownload: Boolean
 ) {
@@ -354,7 +427,7 @@ private fun SpeedMetric(
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(
-            text = ByteFormatter.formatSpeed(speedBps),
+            text = ByteFormatter.formatSpeed(speedBps, speedUnit),
             style = MaterialTheme.typography.titleMedium,
             color = color,
             fontWeight = FontWeight.Bold
@@ -397,8 +470,12 @@ private fun MetricTile(
 @Composable
 private fun DashboardAppRow(
     summary: AppUsageSummary,
+    maxBytes: Long,
     onClick: () -> Unit
 ) {
+    val share = (summary.totalBytes.toDouble() / maxBytes.coerceAtLeast(1L).toDouble())
+        .toFloat()
+        .coerceIn(0f, 1f)
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(14.dp),
@@ -408,31 +485,39 @@ private fun DashboardAppRow(
             .netScopeFocusRing(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AppIconImage(packageName = summary.app.packageName, contentDescription = summary.app.applicationName)
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIconImage(packageName = summary.app.packageName, contentDescription = summary.app.applicationName)
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = summary.app.applicationName,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "↓ ${ByteFormatter.formatBytes(summary.receivedBytes)}   ↑ ${ByteFormatter.formatBytes(summary.transmittedBytes)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = summary.app.applicationName,
+                    text = ByteFormatter.formatBytes(summary.totalBytes),
                     style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "↓ ${ByteFormatter.formatBytes(summary.receivedBytes)}   ↑ ${ByteFormatter.formatBytes(summary.transmittedBytes)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = ByteFormatter.formatBytes(summary.totalBytes),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+            LinearProgressIndicator(
+                progress = { share },
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
             )
         }
     }

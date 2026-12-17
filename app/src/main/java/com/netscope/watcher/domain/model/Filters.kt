@@ -139,3 +139,8 @@ enum class ThemeMode(val label: String) {
     LIGHT("Light"),
     SYSTEM("System")
 }
+
+enum class SpeedUnit(val label: String, val shortLabel: String) {
+    BYTES("Bytes/s", "B/s"),
+    BITS("Bits/s", "bps")
+}

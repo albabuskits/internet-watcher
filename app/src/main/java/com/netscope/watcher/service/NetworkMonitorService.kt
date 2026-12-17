@@ -11,6 +11,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.repository.PreferencesRepository
 import com.netscope.watcher.engine.collector.ActiveNetworkProbe
 import com.netscope.watcher.engine.reconciler.AccountingEngine
@@ -47,6 +48,7 @@ class NetworkMonitorService : Service() {
     companion object {
         const val ACTION_START = "com.netscope.watcher.action.START_MONITOR"
         const val ACTION_STOP = "com.netscope.watcher.action.STOP_MONITOR"
+        const val ACTION_TOGGLE_SPEED_UNIT = "com.netscope.watcher.action.TOGGLE_SPEED_UNIT"
         private const val TAG = "NetScope"
 
         fun start(context: Context) {
@@ -72,11 +74,30 @@ class NetworkMonitorService : Service() {
             return START_NOT_STICKY
         }
 
+        if (intent?.action == ACTION_TOGGLE_SPEED_UNIT && monitorJob?.isActive == true) {
+            serviceScope.launch {
+                runCatching {
+                    val current = preferencesRepository.speedUnit.first()
+                    val next = if (current == SpeedUnit.BYTES) SpeedUnit.BITS else SpeedUnit.BYTES
+                    preferencesRepository.setSpeedUnit(next)
+                    postLiveNotification(next)
+                }.onFailure { Log.e(TAG, "Failed to toggle speed unit", it) }
+            }
+            return START_STICKY
+        }
+
+        val currentState = liveCoordinator.liveState.value
         val initialNotification = runCatching {
             notificationManager.buildLiveMonitorNotification(
-                networkName = networkProbe.activeNetwork.value?.displayName ?: "Monitoring...",
-                downloadBps = 0L,
-                uploadBps = 0L
+                networkName = currentState.activeNetwork?.displayName
+                    ?: networkProbe.activeNetwork.value?.displayName
+                    ?: "Monitoring...",
+                downloadBps = currentState.downloadBytesPerSec,
+                uploadBps = currentState.uploadBytesPerSec,
+                speedUnit = SpeedUnit.BYTES,
+                todayWifiBytes = currentState.todayWifiBytes,
+                todayMobileBytes = currentState.todayMobileBytes,
+                sessionBytes = currentState.activeNetworkSessionBytes
             )
         }.getOrElse { error ->
             Log.e(TAG, "Unable to build foreground notification", error)
@@ -88,8 +109,35 @@ class NetworkMonitorService : Service() {
             return START_NOT_STICKY
         }
 
+        if (intent?.action == ACTION_TOGGLE_SPEED_UNIT) {
+            serviceScope.launch {
+                runCatching {
+                    val current = preferencesRepository.speedUnit.first()
+                    val next = if (current == SpeedUnit.BYTES) SpeedUnit.BITS else SpeedUnit.BYTES
+                    preferencesRepository.setSpeedUnit(next)
+                    postLiveNotification(next)
+                }.onFailure { Log.e(TAG, "Failed to toggle speed unit", it) }
+            }
+        }
+
         startMonitoringLoop()
         return START_STICKY
+    }
+
+    private fun postLiveNotification(speedUnit: SpeedUnit) {
+        val state = liveCoordinator.liveState.value
+        val netName = state.activeNetwork?.displayName ?: "Disconnected"
+        val notif = notificationManager.buildLiveMonitorNotification(
+            networkName = netName,
+            downloadBps = state.downloadBytesPerSec,
+            uploadBps = state.uploadBytesPerSec,
+            speedUnit = speedUnit,
+            todayWifiBytes = state.todayWifiBytes,
+            todayMobileBytes = state.todayMobileBytes,
+            sessionBytes = state.activeNetworkSessionBytes
+        )
+        (getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)
+            ?.notify(NetScopeNotificationManager.LIVE_NOTIFICATION_ID, notif)
     }
 
     private fun startForegroundSafely(notification: android.app.Notification): Boolean {
@@ -190,17 +238,13 @@ class NetworkMonitorService : Service() {
                     liveCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = isAccountingTick)
 
                     val showNotification = preferencesRepository.liveNotificationEnabled.first()
-                    if (showNotification) {
-                        val state = liveCoordinator.liveState.value
-                        val netName = state.activeNetwork?.displayName ?: "Disconnected"
-                        val notif = notificationManager.buildLiveMonitorNotification(
-                            networkName = netName,
-                            downloadBps = state.downloadBytesPerSec,
-                            uploadBps = state.uploadBytesPerSec
-                        )
-                        (getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)
-                            ?.notify(NetScopeNotificationManager.LIVE_NOTIFICATION_ID, notif)
+                    if (!showNotification) {
+                        ServiceCompat.stopForeground(this@NetworkMonitorService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                        break
                     }
+                    val speedUnit = preferencesRepository.speedUnit.first()
+                    postLiveNotification(speedUnit)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.netscope.watcher.domain.model.NetworkFilter
+import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.model.ThemeMode
 import com.netscope.watcher.domain.repository.PreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -29,6 +30,7 @@ class PreferencesManager @Inject constructor(
     private object Keys {
         val SELECTED_NETWORK_FILTER = stringPreferencesKey("selected_network_filter")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val SPEED_UNIT = stringPreferencesKey("speed_unit")
         val LIVE_NOTIFICATION = booleanPreferencesKey("live_notification_enabled")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val POLLING_INTERVAL_SECONDS = intPreferencesKey("polling_interval_seconds")
@@ -43,6 +45,12 @@ class PreferencesManager @Inject constructor(
         context.netScopeDataStore.data.map { prefs ->
             val raw = prefs[Keys.THEME_MODE]
             ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.DARK
+        }
+
+    override val speedUnit: Flow<SpeedUnit> =
+        context.netScopeDataStore.data.map { prefs ->
+            val raw = prefs[Keys.SPEED_UNIT]
+            SpeedUnit.entries.firstOrNull { it.name == raw } ?: SpeedUnit.BYTES
         }
 
     override val liveNotificationEnabled: Flow<Boolean> =
@@ -69,6 +77,12 @@ class PreferencesManager @Inject constructor(
     override suspend fun setThemeMode(mode: ThemeMode) {
         context.netScopeDataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    override suspend fun setSpeedUnit(unit: SpeedUnit) {
+        context.netScopeDataStore.edit { prefs ->
+            prefs[Keys.SPEED_UNIT] = unit.name
         }
     }
 

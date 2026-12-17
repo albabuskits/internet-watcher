@@ -8,6 +8,7 @@ import com.netscope.watcher.domain.model.NetworkFilter
 import com.netscope.watcher.domain.model.NetworkRecord
 import com.netscope.watcher.domain.model.NetworkSession
 import com.netscope.watcher.domain.model.SortOrder
+import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.model.TimeRangeFilter
 import com.netscope.watcher.domain.model.TimeSeriesUsagePoint
 import com.netscope.watcher.domain.repository.AppUsageRepository
@@ -29,11 +30,14 @@ import javax.inject.Inject
 
 data class DashboardUiState(
     val selectedFilter: NetworkFilter = NetworkFilter.AllNetworks,
+    val speedUnit: SpeedUnit = SpeedUnit.BYTES,
     val networks: List<NetworkRecord> = emptyList(),
     val todayRxBytes: Long = 0L,
     val todayTxBytes: Long = 0L,
     val monthRxBytes: Long = 0L,
     val monthTxBytes: Long = 0L,
+    val wifiTodayBytes: Long = 0L,
+    val mobileTodayBytes: Long = 0L,
     val wifiMonthBytes: Long = 0L,
     val mobileMonthBytes: Long = 0L,
     val currentNetworkRecord: NetworkRecord? = null,
@@ -74,6 +78,8 @@ class DashboardViewModel @Inject constructor(
         appUsageRepository.observeTotalUsage(filter, TimeRangeFilter.ThisMonth)
     }
 
+    private val wifiTodayFlow = appUsageRepository.observeTotalUsage(NetworkFilter.AllWifi, TimeRangeFilter.Today)
+    private val mobileTodayFlow = appUsageRepository.observeTotalUsage(NetworkFilter.AllMobile, TimeRangeFilter.Today)
     private val wifiMonthFlow = appUsageRepository.observeTotalUsage(NetworkFilter.AllWifi, TimeRangeFilter.ThisMonth)
     private val mobileMonthFlow = appUsageRepository.observeTotalUsage(NetworkFilter.AllMobile, TimeRangeFilter.ThisMonth)
 
@@ -88,6 +94,14 @@ class DashboardViewModel @Inject constructor(
 
     private val chartFlow = filterFlow.flatMapLatest { filter ->
         appUsageRepository.observeUsageTimeSeries(filter, TimeRangeFilter.Last7Days)
+    }
+
+    private val todaySplitFlow = combine(
+        wifiTodayFlow,
+        mobileTodayFlow,
+        preferencesRepository.speedUnit
+    ) { wifiToday, mobileToday, unit ->
+        Triple(wifiToday.first + wifiToday.second, mobileToday.first + mobileToday.second, unit)
     }
 
     private val primaryMetricsFlow = combine(
@@ -112,21 +126,26 @@ class DashboardViewModel @Inject constructor(
 
     val uiState: StateFlow<DashboardUiState> = combine(
         primaryMetricsFlow,
-        secondaryMetricsFlow
-    ) { p, s ->
+        secondaryMetricsFlow,
+        todaySplitFlow
+    ) { p, s, todaySplit ->
         val (filter, networks, todayTotals, monthTotals, wifiMonth) = p
         val (mobileMonth, live, topApps, sessions, chart) = s
+        val (wifiTodayBytes, mobileTodayBytes, speedUnit) = todaySplit
         val currentRec = live.activeNetwork?.let { active ->
             networks.firstOrNull { it.stableIdentity == active.stableIdentity }
         } ?: networks.firstOrNull { it.isActive }
 
         DashboardUiState(
             selectedFilter = filter,
+            speedUnit = speedUnit,
             networks = networks,
             todayRxBytes = todayTotals.first,
             todayTxBytes = todayTotals.second,
             monthRxBytes = monthTotals.first,
             monthTxBytes = monthTotals.second,
+            wifiTodayBytes = wifiTodayBytes,
+            mobileTodayBytes = mobileTodayBytes,
             wifiMonthBytes = wifiMonth.first + wifiMonth.second,
             mobileMonthBytes = mobileMonth.first + mobileMonth.second,
             currentNetworkRecord = currentRec,
@@ -141,6 +160,17 @@ class DashboardViewModel @Inject constructor(
         viewModelScope.launchSafely {
             preferencesRepository.setSelectedNetworkFilter(filter)
         }
+    }
+
+    fun setSpeedUnit(unit: SpeedUnit) {
+        viewModelScope.launchSafely {
+            preferencesRepository.setSpeedUnit(unit)
+        }
+    }
+
+    fun toggleSpeedUnit() {
+        val next = if (uiState.value.speedUnit == SpeedUnit.BYTES) SpeedUnit.BITS else SpeedUnit.BYTES
+        setSpeedUnit(next)
     }
 
     fun refreshNow() {

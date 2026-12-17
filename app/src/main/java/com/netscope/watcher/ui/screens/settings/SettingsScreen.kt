@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.model.ThemeMode
 import com.netscope.watcher.domain.util.BackupNaming
 import com.netscope.watcher.domain.util.ByteFormatter
@@ -186,13 +187,25 @@ fun SettingsScreen(
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Appearance", style = MaterialTheme.typography.titleSmall)
+                    Text("Appearance & Telemetry", style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemeMode.entries.forEach { mode ->
                             FilterChip(
                                 selected = state.themeMode == mode,
                                 onClick = { viewModel.setThemeMode(mode) },
                                 label = { Text(mode.label) },
+                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp))
+                            )
+                        }
+                    }
+
+                    Text("Speed Display Unit", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SpeedUnit.entries.forEach { unit ->
+                            FilterChip(
+                                selected = state.speedUnit == unit,
+                                onClick = { viewModel.setSpeedUnit(unit) },
+                                label = { Text(unit.label) },
                                 modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp))
                             )
                         }
@@ -205,7 +218,11 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Persistent Speed Notification", style = MaterialTheme.typography.bodyMedium)
-                            Text("Display active SSID and speed in status bar", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "Show live UL/DL speed (Bits or Bytes) & Today's Wi-Fi/Mobile usage in the top notification bar",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Switch(
                             checked = state.liveNotificationEnabled,
