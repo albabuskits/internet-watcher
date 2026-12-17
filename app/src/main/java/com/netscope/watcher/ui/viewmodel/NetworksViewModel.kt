@@ -12,6 +12,7 @@ import com.netscope.watcher.domain.model.TimeRangeFilter
 import com.netscope.watcher.domain.model.TimeSeriesUsagePoint
 import com.netscope.watcher.domain.repository.AppUsageRepository
 import com.netscope.watcher.domain.repository.NetworkRepository
+import com.netscope.watcher.util.launchSafely
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,7 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import javax.inject.Inject
 
@@ -87,7 +87,7 @@ class NetworkDetailViewModel @Inject constructor(
     }
 
     fun renameNetwork(newName: String) {
-        viewModelScope.launch {
+        viewModelScope.launchSafely {
             networkRepository.renameOrLabelNetwork(networkId, newName)
         }
     }

@@ -9,8 +9,11 @@ import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
 import com.netscope.watcher.engine.reconciler.LiveMonitorCoordinator
 import com.netscope.watcher.service.NetworkMonitorService
+import com.netscope.watcher.util.launchSafely
+import com.netscope.watcher.util.logError
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,8 +42,16 @@ class LiveTrafficViewModel @Inject constructor(
         // Sample live speed locally while screen is open even if background foreground service is paused
         viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
-                if (!liveMonitorCoordinator.liveState.value.isMonitoringServiceRunning) {
-                    liveMonitorCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = false)
+                try {
+                    if (!liveMonitorCoordinator.liveState.value.isMonitoringServiceRunning) {
+                        liveMonitorCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = false)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // A transient failure (e.g. the database being swapped during
+                    // a restore) must not kill this loop or crash the app.
+                    logError("Live traffic sampling failed", e)
                 }
                 delay(1_000L)
             }
@@ -68,7 +79,7 @@ class LiveTrafficViewModel @Inject constructor(
     }
 
     fun setNotificationEnabled(enabled: Boolean) {
-        viewModelScope.launch {
+        viewModelScope.launchSafely {
             preferencesRepository.setLiveNotificationEnabled(enabled)
         }
     }

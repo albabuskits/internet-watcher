@@ -99,6 +99,7 @@ fun NetworkSelectorBar(
                 .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                .netScopeFocusRing(RoundedCornerShape(14.dp))
                 .clickable { expanded = true }
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -181,6 +182,7 @@ fun NetworkSelectorBar(
                     val isSelected = selectedFilter is NetworkFilter.SingleNetwork &&
                         selectedFilter.networkId == net.id
                     DropdownMenuItem(
+                        modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp)),
                         text = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -278,6 +280,7 @@ private fun SelectorOptionItem(
     onClick: () -> Unit
 ) {
     DropdownMenuItem(
+        modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp)),
         text = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

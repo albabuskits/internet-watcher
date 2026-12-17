@@ -13,6 +13,7 @@ import com.netscope.watcher.domain.model.TimeSeriesUsagePoint
 import com.netscope.watcher.domain.repository.AppUsageRepository
 import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
+import com.netscope.watcher.util.launchSafely
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +23,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 enum class AppGraphPeriod(val label: String, val range: TimeRangeFilter) {
@@ -61,7 +61,7 @@ class AppDetailsViewModel @Inject constructor(
     private val graphPeriod = MutableStateFlow(AppGraphPeriod.WEEKLY)
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launchSafely {
             localFilter.value = preferencesRepository.selectedNetworkFilter.first()
         }
     }

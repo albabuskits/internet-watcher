@@ -142,6 +142,7 @@ private fun BarColumn(
         modifier = Modifier
             .width(SlotWidth)
             .clip(RoundedCornerShape(6.dp))
+            .netScopeFocusRing(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally

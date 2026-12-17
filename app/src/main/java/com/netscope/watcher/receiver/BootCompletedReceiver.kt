@@ -3,13 +3,15 @@ package com.netscope.watcher.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.netscope.watcher.util.logError
 import com.netscope.watcher.worker.AccountingSyncWorker
 
 class BootCompletedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            AccountingSyncWorker.enqueuePeriodic(context)
+            runCatching { AccountingSyncWorker.enqueuePeriodic(context) }
+                .onFailure { logError("Unable to schedule periodic sync after $action", it) }
         }
     }
 }

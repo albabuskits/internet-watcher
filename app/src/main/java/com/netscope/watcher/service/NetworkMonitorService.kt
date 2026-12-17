@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.netscope.watcher.domain.repository.PreferencesRepository
@@ -16,6 +17,7 @@ import com.netscope.watcher.engine.reconciler.AccountingEngine
 import com.netscope.watcher.engine.reconciler.LiveMonitorCoordinator
 import com.netscope.watcher.notification.NetScopeNotificationManager
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,6 +47,7 @@ class NetworkMonitorService : Service() {
     companion object {
         const val ACTION_START = "com.netscope.watcher.action.START_MONITOR"
         const val ACTION_STOP = "com.netscope.watcher.action.STOP_MONITOR"
+        private const val TAG = "NetScope"
 
         fun start(context: Context) {
             val intent = Intent(context, NetworkMonitorService::class.java).apply {
@@ -69,62 +72,79 @@ class NetworkMonitorService : Service() {
             return START_NOT_STICKY
         }
 
-        val initialNotification = notificationManager.buildLiveMonitorNotification(
-            networkName = networkProbe.activeNetwork.value?.displayName ?: "Monitoring...",
-            downloadBps = 0L,
-            uploadBps = 0L
-        )
-        startForegroundSafely(initialNotification)
+        val initialNotification = runCatching {
+            notificationManager.buildLiveMonitorNotification(
+                networkName = networkProbe.activeNetwork.value?.displayName ?: "Monitoring...",
+                downloadBps = 0L,
+                uploadBps = 0L
+            )
+        }.getOrElse { error ->
+            Log.e(TAG, "Unable to build foreground notification", error)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!startForegroundSafely(initialNotification)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         startMonitoringLoop()
         return START_STICKY
     }
 
-    private fun startForegroundSafely(notification: android.app.Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val hasLoc = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
-            val preferredTypes = if (hasLoc) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            } else {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            }
-            try {
-                ServiceCompat.startForeground(
-                    this,
-                    NetScopeNotificationManager.LIVE_NOTIFICATION_ID,
-                    notification,
-                    preferredTypes
-                )
-            } catch (_: SecurityException) {
-                // e.g. BOOT_COMPLETED start without ACCESS_BACKGROUND_LOCATION on Android 14/15: fall back cleanly
-                ServiceCompat.startForeground(
-                    this,
-                    NetScopeNotificationManager.LIVE_NOTIFICATION_ID,
-                    notification,
+    private fun startForegroundSafely(notification: android.app.Notification): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val hasLoc = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED ||
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED
+                val preferredTypes = if (hasLoc) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                } else {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                )
-            }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val hasLoc = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
-            val types = if (hasLoc) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
-            try {
-                ServiceCompat.startForeground(
-                    this,
-                    NetScopeNotificationManager.LIVE_NOTIFICATION_ID,
-                    notification,
-                    types
-                )
-            } catch (_: SecurityException) {
+                }
+                try {
+                    ServiceCompat.startForeground(
+                        this,
+                        NetScopeNotificationManager.LIVE_NOTIFICATION_ID,
+                        notification,
+                        preferredTypes
+                    )
+                } catch (_: SecurityException) {
+                    // e.g. BOOT_COMPLETED start without ACCESS_BACKGROUND_LOCATION on Android 14/15: fall back cleanly
+                    ServiceCompat.startForeground(
+                        this,
+                        NetScopeNotificationManager.LIVE_NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    )
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val hasLoc = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED ||
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED
+                val types = if (hasLoc) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+                try {
+                    ServiceCompat.startForeground(
+                        this,
+                        NetScopeNotificationManager.LIVE_NOTIFICATION_ID,
+                        notification,
+                        types
+                    )
+                } catch (_: SecurityException) {
+                    startForeground(NetScopeNotificationManager.LIVE_NOTIFICATION_ID, notification)
+                }
+            } else {
                 startForeground(NetScopeNotificationManager.LIVE_NOTIFICATION_ID, notification)
             }
-        } else {
-            startForeground(NetScopeNotificationManager.LIVE_NOTIFICATION_ID, notification)
+            true
+        } catch (e: Exception) {
+            // ForegroundServiceStartNotAllowedException (Android 12+) or a revoked
+            // permission should stop the service quietly instead of crashing.
+            Log.e(TAG, "Unable to start foreground monitoring", e)
+            false
         }
     }
 
@@ -134,39 +154,57 @@ class NetworkMonitorService : Service() {
         liveCoordinator.setServiceRunning(true)
 
         transitionJob = serviceScope.launch {
-            accountingEngine.syncInstalledApps()
-            accountingEngine.pollNow()
+            try {
+                accountingEngine.syncInstalledApps()
+                accountingEngine.pollNow()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Initial accounting sync failed", e)
+            }
             networkProbe.activeNetwork
                 .distinctUntilChanged { old, new -> old?.stableIdentity == new?.stableIdentity }
                 .collectLatest { descriptor ->
-                    accountingEngine.onNetworkChanged(descriptor)
-                    // Delayed flush check to reconcile trailing kernel stats after a rapid SSID handoff
-                    delay(4_000L)
-                    accountingEngine.pollNow()
+                    try {
+                        accountingEngine.onNetworkChanged(descriptor)
+                        // Delayed flush check to reconcile trailing kernel stats after a rapid SSID handoff
+                        delay(4_000L)
+                        accountingEngine.pollNow()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Network transition sync failed", e)
+                    }
                 }
         }
 
         monitorJob = serviceScope.launch {
             var tickCount = 0
             while (isActive) {
-                val pollSeconds = preferencesRepository.pollingIntervalSeconds.first()
-                val isAccountingTick = (tickCount % pollSeconds == 0)
-                if (isAccountingTick) {
-                    accountingEngine.pollNow()
-                }
-                liveCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = isAccountingTick)
+                try {
+                    val pollSeconds = preferencesRepository.pollingIntervalSeconds.first().coerceAtLeast(1)
+                    val isAccountingTick = (tickCount % pollSeconds == 0)
+                    if (isAccountingTick) {
+                        accountingEngine.pollNow()
+                    }
+                    liveCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = isAccountingTick)
 
-                val showNotification = preferencesRepository.liveNotificationEnabled.first()
-                if (showNotification) {
-                    val state = liveCoordinator.liveState.value
-                    val netName = state.activeNetwork?.displayName ?: "Disconnected"
-                    val notif = notificationManager.buildLiveMonitorNotification(
-                        networkName = netName,
-                        downloadBps = state.downloadBytesPerSec,
-                        uploadBps = state.uploadBytesPerSec
-                    )
-                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                    nm.notify(NetScopeNotificationManager.LIVE_NOTIFICATION_ID, notif)
+                    val showNotification = preferencesRepository.liveNotificationEnabled.first()
+                    if (showNotification) {
+                        val state = liveCoordinator.liveState.value
+                        val netName = state.activeNetwork?.displayName ?: "Disconnected"
+                        val notif = notificationManager.buildLiveMonitorNotification(
+                            networkName = netName,
+                            downloadBps = state.downloadBytesPerSec,
+                            uploadBps = state.uploadBytesPerSec
+                        )
+                        (getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)
+                            ?.notify(NetScopeNotificationManager.LIVE_NOTIFICATION_ID, notif)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Live monitoring tick failed", e)
                 }
 
                 tickCount++
@@ -179,7 +217,8 @@ class NetworkMonitorService : Service() {
         liveCoordinator.setServiceRunning(false)
         monitorJob?.cancel()
         transitionJob?.cancel()
-        networkProbe.stopObserving()
+        runCatching { networkProbe.stopObserving() }
+            .onFailure { Log.e(TAG, "Failed to stop network callbacks", it) }
         serviceScope.cancel()
         super.onDestroy()
     }

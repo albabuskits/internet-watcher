@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -47,6 +48,7 @@ fun TimeRangeBar(
                 selected = selected,
                 onClick = { onSelectRange(preset) },
                 label = { Text(preset.label, style = MaterialTheme.typography.labelMedium) },
+                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp)),
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                     selectedLabelColor = MaterialTheme.colorScheme.primary
@@ -58,6 +60,7 @@ fun TimeRangeBar(
             selected = isCustom,
             onClick = { showCustomDialog = true },
             label = { Text("Custom", style = MaterialTheme.typography.labelMedium) },
+            modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp)),
             colors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                 selectedLabelColor = MaterialTheme.colorScheme.primary

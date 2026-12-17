@@ -54,6 +54,7 @@ import com.netscope.watcher.ui.components.AppIconImage
 import com.netscope.watcher.ui.components.StatusPill
 import com.netscope.watcher.ui.components.TimeRangeBar
 import com.netscope.watcher.ui.components.TrafficTimelineVicoChart
+import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.screens.dashboard.EmptyInfoCard
 import com.netscope.watcher.ui.theme.AmberMobile
 import com.netscope.watcher.ui.theme.CyanDownload
@@ -117,6 +118,7 @@ private fun NetworkHistoryCard(
         modifier = Modifier
             .fillMaxWidth()
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+            .netScopeFocusRing(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -192,13 +194,19 @@ fun NetworkDetailScreen(
             TopAppBar(
                 title = { Text(net?.networkName ?: "Network Dashboard") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.netScopeFocusRing(CircleShape)
+                    ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
                     if (net != null) {
-                        IconButton(onClick = { showRenameDialog = true }) {
+                        IconButton(
+                            onClick = { showRenameDialog = true },
+                            modifier = Modifier.netScopeFocusRing(CircleShape)
+                        ) {
                             Icon(Icons.Rounded.Edit, contentDescription = "Label Network")
                         }
                     }
@@ -290,6 +298,7 @@ fun NetworkDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                            .netScopeFocusRing(RoundedCornerShape(14.dp))
                             .clickable { onOpenAppDetails(appSummary.app.id) }
                     ) {
                         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -366,13 +375,17 @@ fun NetworkDetailScreen(
                     onClick = {
                         viewModel.renameNetwork(text)
                         showRenameDialog = false
-                    }
+                    },
+                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp))
                 ) {
                     Text("Save")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") }
+                TextButton(
+                    onClick = { showRenameDialog = false },
+                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp))
+                ) { Text("Cancel") }
             }
         )
     }

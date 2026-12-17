@@ -5,6 +5,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.netscope.watcher.engine.collector.ActiveNetworkProbe
 import com.netscope.watcher.notification.NetScopeNotificationManager
+import com.netscope.watcher.util.logError
 import com.netscope.watcher.worker.AccountingSyncWorker
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -28,8 +29,11 @@ class NetScopeApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        notificationManager.ensureChannels()
-        activeNetworkProbe.startObserving()
-        AccountingSyncWorker.enqueuePeriodic(this)
+        runCatching { notificationManager.ensureChannels() }
+            .onFailure { logError("Unable to create notification channels", it) }
+        runCatching { activeNetworkProbe.startObserving() }
+            .onFailure { logError("Unable to start network observation", it) }
+        runCatching { AccountingSyncWorker.enqueuePeriodic(this) }
+            .onFailure { logError("Unable to schedule accounting sync", it) }
     }
 }

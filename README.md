@@ -24,6 +24,8 @@ Instead of lumping all Wi-Fi consumption together, NetScope isolates every netwo
    - **Usage Explorer (custom date-range bars)**: pick any two dates and read usage as a scrollable bar chart with three switchable groupings — **by time** (auto day → week → month buckets for long ranges, with a manual Day/Week/Month switch), **by Wi-Fi SSID / SIM**, and **by app** — each bar tappable with an exact Download/Upload value and a full byte breakdown list underneath. Picked dates are resolved as full local calendar days, so time zones never clip the first or last hours.
    - **In-app update prompt**: every `main` CI build is published to GitHub Releases; the app checks that feed on launch/resume and shows an "Update available" dialog with the release notes, downloads the signed APK, and hands it to the system installer — no manual APK hunting.
    - **Reliable backup & restore**: **Save backup to phone storage** creates a consistent single-file SQLite snapshot (`VACUUM INTO`) and lets you save it anywhere via the system file picker (Downloads, Documents, SD card, etc.). **Restore from backup file** validates the file, confirms before replacing local data, restores it, and restarts the app so the restored history loads cleanly. CSV exports remain available separately (CSV is for spreadsheets, not restore).
+   - **Crash-safe accounting**: Room transactions and exclusive backup/restore are serialized through a gate, and in-flight accounting transactions are shielded from mid-flight cancellation so cancelling a worker, service, or ViewModel can no longer trigger `Cannot perform this operation because there is no current transaction`. Background loops log/retry transient failures instead of crashing.
+   - **Adaptive layouts for phones, tablets, and Android TV**: compact widths use bottom navigation, while medium/expanded widths (tablets, landscape phones, TVs) use a scrollable navigation rail with content capped to a readable width and centered. The manifest includes a Leanback launcher entry, TV banner, and `touchscreen required=false`, and interactive elements show a visible focus ring for D-pad remotes.
 4. **Data Limits, Alerts, Export & Local Backup**
    - Configure monthly limits globally, per SSID, for Mobile Data, or per app-on-SSID with Warning (e.g. 80%) and Critical (95%) notifications.
    - Export Apps, Networks, and Historical Session reports to CSV, and create/restore validated local SQLite backups — 100% offline, no account or cloud required.
@@ -38,7 +40,7 @@ See [docs/TECHNICAL_FEASIBILITY.md](docs/TECHNICAL_FEASIBILITY.md) for the compl
 - **SSID Visibility Requires Location Access:** On Android 10–15, `WifiInfo.getSSID()` / `BSSID` are redacted unless `ACCESS_FINE_LOCATION` and the device Location toggle are enabled. When redacted, NetScope cleanly marks sessions as `REDACTED_SSID` (`Estimated`).
 - **Dual-SIM Restrictions (Android 10+):** `TelephonyManager.getSubscriberId()` requires privileged permissions; NetScope separates `SIM 1` / `SIM 2` during live sessions on API 30+ via `TelephonyNetworkSpecifier` + `SubscriptionManager` when `READ_PHONE_STATE` is granted.
 - **Shared UIDs:** Android reports counters per Linux UID; apps declaring `sharedUserId` are grouped transparently as `Shared UID (N apps)`.
-- **No Unprivileged App Blocking:** Standard non-root, non-VPN apps cannot block other apps' sockets; NetScope provides alerting rather than firewall blocking, and preserves compatibility with the user's own VPN.
+- **Per-App Blocking Is Not Included:** Standard non-root, non-VPN apps cannot block other apps' sockets or per-app Wi-Fi/mobile data; stock Android exposes no public API for it (the app includes this note in Settings and shows no blocking controls). NetScope provides tracking, limits, and alerts rather than firewall blocking, and preserves compatibility with the user's own VPN. A clearly disclosed local-VPN or rooted approach could be evaluated in a future release with explicit user consent.
 
 ---
 
@@ -47,7 +49,7 @@ See [docs/TECHNICAL_FEASIBILITY.md](docs/TECHNICAL_FEASIBILITY.md) for the compl
 - **Language:** Kotlin 2.0.21
 - **UI:** Jetpack Compose + Material Design 3 + Navigation Compose + Vico Charts (`2.0.1`)
 - **Architecture:** Clean Architecture + MVVM + Hilt DI
-- **Persistence:** Room (`2.7.0`) with tested migrations (`1 -> 2`) + DataStore Preferences (`1.1.1`)
+- **Persistence:** Room (`2.7.2`) with tested migrations (`1 -> 2`) + DataStore Preferences (`1.1.1`)
 - **Background:** WorkManager (`HiltWorker`) + Foreground Service (`specialUse`) + `BootCompletedReceiver`
 - **Min SDK:** 26 (Android 8.0) • **Target / Compile SDK:** 35 (Android 15)
 

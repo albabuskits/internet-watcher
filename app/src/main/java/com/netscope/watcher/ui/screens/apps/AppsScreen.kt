@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
@@ -46,6 +47,7 @@ import com.netscope.watcher.ui.components.ConfidenceBadge
 import com.netscope.watcher.ui.components.NetworkSelectorBar
 import com.netscope.watcher.ui.components.StatusPill
 import com.netscope.watcher.ui.components.TimeRangeBar
+import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.screens.dashboard.EmptyInfoCard
 import com.netscope.watcher.ui.theme.AmberMobile
 import com.netscope.watcher.ui.theme.CyanDownload
@@ -102,7 +104,10 @@ fun AppsScreen(
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.updateSearch("") }) {
+                        IconButton(
+                            onClick = { viewModel.updateSearch("") },
+                            modifier = Modifier.netScopeFocusRing(CircleShape)
+                        ) {
                             Icon(Icons.Rounded.Clear, contentDescription = "Clear")
                         }
                     }
@@ -123,13 +128,15 @@ fun AppsScreen(
                     FilterChip(
                         selected = state.sortOrder == sort,
                         onClick = { viewModel.selectSortOrder(sort) },
-                        label = { Text(sort.label, style = MaterialTheme.typography.labelMedium) }
+                        label = { Text(sort.label, style = MaterialTheme.typography.labelMedium) },
+                        modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp))
                     )
                 }
                 FilterChip(
                     selected = state.includeSystemApps,
                     onClick = viewModel::toggleSystemApps,
-                    label = { Text("System Apps", style = MaterialTheme.typography.labelMedium) }
+                    label = { Text("System Apps", style = MaterialTheme.typography.labelMedium) },
+                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp))
                 )
             }
         }
@@ -160,6 +167,7 @@ private fun AppUsageRowCard(
         modifier = Modifier
             .fillMaxWidth()
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+            .netScopeFocusRing(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

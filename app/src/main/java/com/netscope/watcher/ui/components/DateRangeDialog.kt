@@ -1,6 +1,7 @@
 package com.netscope.watcher.ui.components
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +42,7 @@ fun CustomDateRangeDialog(
         confirmButton = {
             TextButton(
                 enabled = pickerState.selectedStartDateMillis != null,
+                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp)),
                 onClick = {
                     val start = pickerState.selectedStartDateMillis
                     val end = pickerState.selectedEndDateMillis ?: start
@@ -55,7 +57,10 @@ fun CustomDateRangeDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp))
+            ) {
                 Text("Cancel")
             }
         }

@@ -4,8 +4,12 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.netscope.watcher.data.db.DatabaseTransactionGate
 import com.netscope.watcher.data.db.NetScopeDatabase
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,7 +37,12 @@ class DatabaseBackupManager @Inject constructor(
      * main-file copy is used. The checkpoint result is checked so a backup can
      * never silently miss pages that are still sitting in the WAL.
      */
-    fun createBackup(destinationFile: File): File {
+    suspend fun createBackup(destinationFile: File): File =
+        DatabaseTransactionGate.withExclusive {
+            withContext(Dispatchers.IO) { createBackupInternal(destinationFile) }
+        }
+
+    private fun createBackupInternal(destinationFile: File): File {
         destinationFile.parentFile?.mkdirs()
         val tmp = File(
             destinationFile.parentFile,
@@ -77,8 +86,18 @@ class DatabaseBackupManager @Inject constructor(
      * process afterwards. On success this is signalled by a normal [Result];
      * on a post-close failure a [RestoreRecoveryRequiredException] is returned
      * so the UI knows a restart is required even though the old data was kept.
+     *
+     * Serialized with [DatabaseTransactionGate] so no accounting transaction
+     * or backup can still be using Room when the database is closed.
      */
-    fun restoreBackup(sourceFile: File): Result<Unit> = runCatching {
+    suspend fun restoreBackup(sourceFile: File): Result<Unit> =
+        DatabaseTransactionGate.withExclusive {
+            withContext(Dispatchers.IO + NonCancellable) {
+                restoreBackupInternal(sourceFile)
+            }
+        }
+
+    private fun restoreBackupInternal(sourceFile: File): Result<Unit> = runCatching {
         require(sourceFile.exists() && sourceFile.length() > 100L) {
             "Selected backup file is empty or unreadable"
         }
@@ -103,7 +122,7 @@ class DatabaseBackupManager @Inject constructor(
 
             // Keep a verified copy of the current data before closing Room. If
             // this fails, abort while the live database is still open and usable.
-            runCatching { createBackup(rollback) }.getOrElse { error ->
+            runCatching { createBackupInternal(rollback) }.getOrElse { error ->
                 throw IllegalStateException(
                     "Could not prepare a safety copy of the current data. " +
                         "Wait a moment and try the restore again.",

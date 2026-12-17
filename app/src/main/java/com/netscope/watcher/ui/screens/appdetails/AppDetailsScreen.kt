@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -44,6 +45,7 @@ import com.netscope.watcher.ui.components.NetworkSelectorBar
 import com.netscope.watcher.ui.components.ProportionalSplitBar
 import com.netscope.watcher.ui.components.StatusPill
 import com.netscope.watcher.ui.components.TrafficTimelineVicoChart
+import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.screens.dashboard.EmptyInfoCard
 import com.netscope.watcher.ui.theme.AmberMobile
 import com.netscope.watcher.ui.theme.CyanDownload
@@ -73,7 +75,10 @@ fun AppDetailsScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.netScopeFocusRing(CircleShape)
+                    ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 }
@@ -134,7 +139,8 @@ fun AppDetailsScreen(
                         FilterChip(
                             selected = state.graphPeriod == period,
                             onClick = { viewModel.selectGraphPeriod(period) },
-                            label = { Text(period.label) }
+                            label = { Text(period.label) },
+                            modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp))
                         )
                     }
                 }
@@ -235,6 +241,7 @@ private fun PerSsidBreakdownCard(
         modifier = Modifier
             .fillMaxWidth()
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+            .netScopeFocusRing(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

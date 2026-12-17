@@ -10,6 +10,7 @@ import com.netscope.watcher.domain.model.TimeRangeFilter
 import com.netscope.watcher.domain.repository.AppUsageRepository
 import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
+import com.netscope.watcher.util.launchSafely
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class AppsUiState(
@@ -76,7 +76,7 @@ class AppsViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), AppsUiState())
 
     fun selectFilter(filter: NetworkFilter) {
-        viewModelScope.launch { preferencesRepository.setSelectedNetworkFilter(filter) }
+        viewModelScope.launchSafely { preferencesRepository.setSelectedNetworkFilter(filter) }
     }
 
     fun selectTimeRange(range: TimeRangeFilter) {

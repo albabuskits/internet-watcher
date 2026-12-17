@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.permissions.PermissionHelper
 import com.netscope.watcher.ui.theme.AmberMobile
 import com.netscope.watcher.ui.theme.EmeraldUpload
@@ -113,6 +114,12 @@ fun OnboardingScreen(
                 text = "NetScope separates Wi-Fi usage for every individual SSID (e.g. FFRA2, DUN#2, Home_5G) and keeps all data strictly local on your device.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Text(
+                text = "NetScope is a monitor, not a firewall: it does not block apps' Wi-Fi or mobile data. See Settings for details.",
+                style = MaterialTheme.typography.labelSmall,
+                color = AmberMobile
             )
 
             PermissionSetupCard(
@@ -188,7 +195,10 @@ fun OnboardingScreen(
 
             Button(
                 onClick = onContinue,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .netScopeFocusRing(RoundedCornerShape(14.dp)),
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Text(
@@ -246,7 +256,8 @@ private fun PermissionSetupCard(
             if (!granted) {
                 OutlinedButton(
                     onClick = onAction,
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(10.dp))
                 ) {
                     Text(buttonLabel)
                 }

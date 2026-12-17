@@ -99,4 +99,4 @@ To avoid bucket-rotation drops in Android's `/data/system/netstats` retention wi
 3. **SSID Access Requires Location Permission + Toggle:** Android 10–15 redacts Wi-Fi SSID/BSSID unless `ACCESS_FINE_LOCATION` and system Location Services are enabled.
 4. **Shared UID Apps:** Android exposes stats per UID, not per APK when multiple apps declare the same `sharedUserId`.
 5. **Dual-SIM Pre-Install / Unprivileged Restrictions:** On Android 10+, `READ_PRIVILEGED_PHONE_STATE` is blocked for third-party apps; per-SIM attribution works for live sessions (API 30+) via `TelephonyNetworkSpecifier`, not historical OS queries.
-6. **App Traffic Blocking:** Standard non-root, non-VPN apps cannot block other apps' internet access; NetScope enforces **alerts and data limits**, not firewall blocking.
+6. **App Traffic Blocking (Not Included):** Standard non-root, non-VPN apps cannot block another app's Wi-Fi or mobile data; stock Android exposes no public API for it. NetScope enforces **usage tracking, alerts, and data limits**, not firewall blocking, keeps no blocking controls, and states this limitation in Onboarding and Settings.
