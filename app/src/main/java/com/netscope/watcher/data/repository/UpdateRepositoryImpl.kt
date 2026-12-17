@@ -2,8 +2,10 @@ package com.netscope.watcher.data.repository
 
 import android.content.Context
 import com.netscope.watcher.BuildConfig
+import com.netscope.watcher.domain.model.DownloadProgress
 import com.netscope.watcher.domain.model.UpdateInfo
 import com.netscope.watcher.domain.repository.UpdateRepository
+import com.netscope.watcher.domain.util.DownloadProgressTracker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -12,6 +14,8 @@ import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -52,11 +56,15 @@ class UpdateRepositoryImpl @Inject constructor(
             versionName = version,
             downloadUrl = apkAsset.downloadUrl.orEmpty(),
             releaseUrl = release.htmlUrl.orEmpty(),
-            notes = release.body.orEmpty().trim()
+            notes = release.body.orEmpty().trim(),
+            apkSizeBytes = apkAsset.size?.takeIf { it > 0L }
         )
     }
 
-    override suspend fun downloadApk(info: UpdateInfo): File = withContext(Dispatchers.IO) {
+    override suspend fun downloadApk(
+        info: UpdateInfo,
+        onProgress: (DownloadProgress) -> Unit
+    ): File = withContext(Dispatchers.IO) {
         if (info.downloadUrl.isBlank()) throw IOException("Release has no APK asset")
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(dir, "NetScope-${info.versionName}.apk")
@@ -71,9 +79,33 @@ class UpdateRepositoryImpl @Inject constructor(
             if (connection.responseCode !in 200..299) {
                 throw IOException("Download failed (HTTP ${connection.responseCode})")
             }
+            val totalBytes = connection.contentLengthLong.takeIf { it > 0L }
+                ?: info.apkSizeBytes?.takeIf { it > 0L }
+                ?: -1L
+            val tracker = DownloadProgressTracker()
+            onProgress(tracker.record(0L, totalBytes))
+
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            var downloaded = 0L
+            var lastEmitMillis = 0L
+
             connection.inputStream.use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
+                target.outputStream().use { output ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        downloaded += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmitMillis >= PROGRESS_EMIT_INTERVAL_MS) {
+                            lastEmitMillis = now
+                            onProgress(tracker.record(downloaded, totalBytes, now))
+                        }
+                    }
+                }
             }
+            onProgress(tracker.record(downloaded, if (totalBytes > 0L) totalBytes else downloaded))
         } finally {
             connection.disconnect()
         }
@@ -128,10 +160,12 @@ class UpdateRepositoryImpl @Inject constructor(
     @Serializable
     private data class GitHubAssetDto(
         val name: String? = null,
+        val size: Long? = null,
         @SerialName("browser_download_url") val downloadUrl: String? = null
     )
 
     private companion object {
         const val MIN_APK_BYTES = 100_000L
+        const val PROGRESS_EMIT_INTERVAL_MS = 150L
     }
 }

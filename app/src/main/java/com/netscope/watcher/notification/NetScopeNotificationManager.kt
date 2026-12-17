@@ -30,7 +30,10 @@ class NetScopeNotificationManager @Inject constructor(
     companion object {
         const val CHANNEL_LIVE_MONITOR = "netscope_live_monitor"
         const val CHANNEL_DATA_ALERTS = "netscope_data_alerts"
+        const val CHANNEL_APP_UPDATES = "netscope_app_updates"
         const val LIVE_NOTIFICATION_ID = 1001
+        const val UPDATE_NOTIFICATION_ID = 3001
+        const val EXTRA_OPEN_UPDATE = "com.netscope.watcher.extra.OPEN_UPDATE"
     }
 
     private val systemManager =
@@ -54,8 +57,17 @@ class NetScopeNotificationManager @Inject constructor(
             description = context.getString(R.string.notification_channel_alerts_desc)
         }
 
+        val updatesChannel = NotificationChannel(
+            CHANNEL_APP_UPDATES,
+            context.getString(R.string.notification_channel_updates_name),
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = context.getString(R.string.notification_channel_updates_desc)
+        }
+
         systemManager.createNotificationChannel(liveChannel)
         systemManager.createNotificationChannel(alertsChannel)
+        systemManager.createNotificationChannel(updatesChannel)
     }
 
     fun buildLiveMonitorNotification(
@@ -152,5 +164,53 @@ class NetScopeNotificationManager @Inject constructor(
             .build()
 
         NotificationManagerCompat.from(context).notify(2000 + limitId.toInt(), notification)
+    }
+
+    fun notifyUpdateAvailable(
+        versionName: String,
+        apkSizeBytes: Long? = null,
+        notes: String = ""
+    ) {
+        ensureChannels()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_UPDATE, true)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            UPDATE_NOTIFICATION_ID,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val sizeSuffix = apkSizeBytes?.takeIf { it > 0L }
+            ?.let { " (${ByteFormatter.formatBytes(it)})" }
+            .orEmpty()
+        val summary = "A new version is ready$sizeSuffix. Tap to view & install."
+        val expanded = if (notes.isNotBlank()) "$summary\n\n$notes" else summary
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_APP_UPDATES)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("NetScope $versionName available")
+            .setContentText(summary)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(expanded))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, notification)
+    }
+
+    fun cancelUpdateNotification() {
+        NotificationManagerCompat.from(context).cancel(UPDATE_NOTIFICATION_ID)
     }
 }

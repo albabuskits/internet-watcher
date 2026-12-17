@@ -86,6 +86,8 @@ interface PreferencesRepository {
     val liveNotificationEnabled: Flow<Boolean>
     val onboardingCompleted: Flow<Boolean>
     val pollingIntervalSeconds: Flow<Int>
+    val lastNotifiedUpdateVersion: Flow<String?>
+    val lastUpdateCheckMillis: Flow<Long>
 
     suspend fun setSelectedNetworkFilter(filter: NetworkFilter)
     suspend fun setThemeMode(mode: ThemeMode)
@@ -93,6 +95,8 @@ interface PreferencesRepository {
     suspend fun setLiveNotificationEnabled(enabled: Boolean)
     suspend fun setOnboardingCompleted(completed: Boolean)
     suspend fun setPollingIntervalSeconds(seconds: Int)
+    suspend fun setLastNotifiedUpdateVersion(version: String)
+    suspend fun setLastUpdateCheckMillis(timestampMillis: Long)
 }
 
 interface DiagnosticRepository {

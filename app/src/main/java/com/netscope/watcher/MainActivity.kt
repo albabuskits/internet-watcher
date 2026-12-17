@@ -1,5 +1,6 @@
 package com.netscope.watcher
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,7 +14,9 @@ import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -22,6 +25,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.netscope.watcher.notification.NetScopeNotificationManager
 import com.netscope.watcher.service.NetworkMonitorService
 import com.netscope.watcher.ui.adaptive.isTelevisionDevice
 import com.netscope.watcher.ui.permissions.PermissionHelper
@@ -36,9 +40,12 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private var openUpdateFromIntent by mutableStateOf(false)
+
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openUpdateFromIntent = intent?.getBooleanExtra(NetScopeNotificationManager.EXTRA_OPEN_UPDATE, false) == true
         enableEdgeToEdge()
         setContent {
             val mainViewModel: MainViewModel = hiltViewModel()
@@ -46,6 +53,13 @@ class MainActivity : ComponentActivity() {
             val updateState by mainViewModel.updateState.collectAsStateWithLifecycle()
             val lifecycleOwner = LocalLifecycleOwner.current
             val context = LocalContext.current
+
+            LaunchedEffect(openUpdateFromIntent) {
+                if (openUpdateFromIntent) {
+                    openUpdateFromIntent = false
+                    mainViewModel.openUpdateFromNotification()
+                }
+            }
 
             // Compact widths (phones in portrait) keep the bottom navigation
             // bar; medium/expanded widths (tablets, landscape phones, TVs) use
@@ -104,7 +118,9 @@ class MainActivity : ComponentActivity() {
                     UpdateAvailableDialog(
                         versionName = info.versionName,
                         notes = info.notes,
+                        apkSizeBytes = info.apkSizeBytes,
                         isDownloading = updateState.isDownloading,
+                        downloadProgress = updateState.downloadProgress,
                         error = updateState.error,
                         onDismiss = mainViewModel::dismissUpdate,
                         onUpdate = {
@@ -117,6 +133,14 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(NetScopeNotificationManager.EXTRA_OPEN_UPDATE, false)) {
+            openUpdateFromIntent = true
         }
     }
 }

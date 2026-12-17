@@ -118,10 +118,9 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Enhanced top notification bar: live Download & Upload speed with instant Bits/s <-> Bytes/s toggle directly from the notification action or inside the app, plus Today's collected Wi-Fi and Mobile data totals."
-            echo "- Automatic foreground speed bar startup when enabled and notification permission is granted."
-            echo "- UX/UI polish across Home, Live, Apps, Networks, and Settings: quick speed unit switch, collapsible guide, Today Wi-Fi/Mobile breakdown cards, and relative app usage bars while keeping existing data flow and D-pad/tablet/TV support intact."
-            echo "- Scope note: per-app Wi-Fi/mobile data blocking is not included because stock Android has no standalone non-root, non-VPN API for blocking other apps' sockets."
+            echo "- New update notification alert in the notification bar when a newer release is published (checked on launch/resume and periodically in the background); tapping the notification opens the update prompt."
+            echo "- Enhanced update pop-up dialog: now shows APK file size before and during download, download percentage with a live progress bar, current speed, and estimated time remaining (ETA)."
+            echo "- Includes all v1.7.0 features: live notification speed bar with instant Bits/s <-> Bytes/s toggle, Today's Wi-Fi & Mobile usage totals in the notification, and refreshed UI across Home, Live, Apps, Networks, and Settings."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then

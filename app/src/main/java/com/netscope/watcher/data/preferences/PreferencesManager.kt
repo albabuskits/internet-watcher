@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.netscope.watcher.domain.model.NetworkFilter
@@ -34,6 +35,8 @@ class PreferencesManager @Inject constructor(
         val LIVE_NOTIFICATION = booleanPreferencesKey("live_notification_enabled")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val POLLING_INTERVAL_SECONDS = intPreferencesKey("polling_interval_seconds")
+        val LAST_NOTIFIED_UPDATE_VERSION = stringPreferencesKey("last_notified_update_version")
+        val LAST_UPDATE_CHECK_MILLIS = longPreferencesKey("last_update_check_millis")
     }
 
     override val selectedNetworkFilter: Flow<NetworkFilter> =
@@ -66,6 +69,16 @@ class PreferencesManager @Inject constructor(
     override val pollingIntervalSeconds: Flow<Int> =
         context.netScopeDataStore.data.map { prefs ->
             (prefs[Keys.POLLING_INTERVAL_SECONDS] ?: 30).coerceIn(10, 300)
+        }
+
+    override val lastNotifiedUpdateVersion: Flow<String?> =
+        context.netScopeDataStore.data.map { prefs ->
+            prefs[Keys.LAST_NOTIFIED_UPDATE_VERSION]
+        }
+
+    override val lastUpdateCheckMillis: Flow<Long> =
+        context.netScopeDataStore.data.map { prefs ->
+            prefs[Keys.LAST_UPDATE_CHECK_MILLIS] ?: 0L
         }
 
     override suspend fun setSelectedNetworkFilter(filter: NetworkFilter) {
@@ -101,6 +114,18 @@ class PreferencesManager @Inject constructor(
     override suspend fun setPollingIntervalSeconds(seconds: Int) {
         context.netScopeDataStore.edit { prefs ->
             prefs[Keys.POLLING_INTERVAL_SECONDS] = seconds.coerceIn(10, 300)
+        }
+    }
+
+    override suspend fun setLastNotifiedUpdateVersion(version: String) {
+        context.netScopeDataStore.edit { prefs ->
+            prefs[Keys.LAST_NOTIFIED_UPDATE_VERSION] = version
+        }
+    }
+
+    override suspend fun setLastUpdateCheckMillis(timestampMillis: Long) {
+        context.netScopeDataStore.edit { prefs ->
+            prefs[Keys.LAST_UPDATE_CHECK_MILLIS] = timestampMillis
         }
     }
 }

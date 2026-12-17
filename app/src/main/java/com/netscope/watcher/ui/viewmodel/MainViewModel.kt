@@ -3,6 +3,7 @@ package com.netscope.watcher.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.netscope.watcher.BuildConfig
+import com.netscope.watcher.domain.model.DownloadProgress
 import com.netscope.watcher.domain.model.NetworkFilter
 import com.netscope.watcher.domain.model.NetworkRecord
 import com.netscope.watcher.domain.model.ThemeMode
@@ -14,6 +15,7 @@ import com.netscope.watcher.domain.util.VersionComparator
 import com.netscope.watcher.engine.collector.ActiveNetworkProbe
 import com.netscope.watcher.engine.reconciler.AccountingEngine
 import com.netscope.watcher.engine.reconciler.LiveMonitorCoordinator
+import com.netscope.watcher.notification.NetScopeNotificationManager
 import com.netscope.watcher.util.launchSafely
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
@@ -24,7 +26,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 
 data class MainShellState(
@@ -38,6 +42,7 @@ data class MainShellState(
 data class UpdateUiState(
     val available: UpdateInfo? = null,
     val isDownloading: Boolean = false,
+    val downloadProgress: DownloadProgress? = null,
     val downloadedApk: File? = null,
     val error: String? = null
 )
@@ -49,7 +54,8 @@ class MainViewModel @Inject constructor(
     private val accountingEngine: AccountingEngine,
     private val networkProbe: ActiveNetworkProbe,
     private val liveMonitorCoordinator: LiveMonitorCoordinator,
-    private val updateRepository: UpdateRepository
+    private val updateRepository: UpdateRepository,
+    private val notificationManager: NetScopeNotificationManager
 ) : ViewModel() {
 
     private val _updateState = MutableStateFlow(UpdateUiState())
@@ -58,6 +64,7 @@ class MainViewModel @Inject constructor(
     private var lastUpdateCheckMillis = 0L
     private var isCheckingUpdates = false
     private var dismissedVersion: String? = null
+    private var cachedLatestUpdate: UpdateInfo? = null
 
     init {
         checkForUpdates()
@@ -133,45 +140,83 @@ class MainViewModel @Inject constructor(
             }
             isCheckingUpdates = false
             if (latest == null) return@launchSafely
-            lastUpdateCheckMillis = System.currentTimeMillis()
-            if (latest.versionName == dismissedVersion) return@launchSafely
-            if (VersionComparator.isNewer(latest.versionName, currentVersionName())) {
-                _updateState.value = _updateState.value.copy(available = latest, error = null)
+            val checkedAt = System.currentTimeMillis()
+            lastUpdateCheckMillis = checkedAt
+            runCatching { preferencesRepository.setLastUpdateCheckMillis(checkedAt) }
+            if (!VersionComparator.isNewer(latest.versionName, currentVersionName())) return@launchSafely
+
+            cachedLatestUpdate = latest
+            val lastNotified = runCatching { preferencesRepository.lastNotifiedUpdateVersion.first() }.getOrNull()
+            if (lastNotified != latest.versionName) {
+                notificationManager.notifyUpdateAvailable(
+                    versionName = latest.versionName,
+                    apkSizeBytes = latest.apkSizeBytes,
+                    notes = latest.notes
+                )
+                runCatching { preferencesRepository.setLastNotifiedUpdateVersion(latest.versionName) }
             }
+
+            if (latest.versionName == dismissedVersion) return@launchSafely
+            _updateState.update { it.copy(available = latest, error = null) }
+        }
+    }
+
+    fun openUpdateFromNotification() {
+        dismissedVersion = null
+        val cached = cachedLatestUpdate
+        if (cached != null && VersionComparator.isNewer(cached.versionName, currentVersionName())) {
+            _updateState.update { it.copy(available = cached, error = null) }
+        } else {
+            checkForUpdates(force = true)
         }
     }
 
     fun dismissUpdate() {
         dismissedVersion = _updateState.value.available?.versionName
-        _updateState.value = _updateState.value.copy(available = null, error = null)
+        _updateState.update { it.copy(available = null, error = null, downloadProgress = null) }
     }
 
     fun downloadUpdate() {
         val info = _updateState.value.available ?: return
         if (_updateState.value.isDownloading) return
-        _updateState.value = _updateState.value.copy(isDownloading = true, error = null)
+        _updateState.update {
+            it.copy(
+                isDownloading = true,
+                downloadProgress = DownloadProgress(0L, info.apkSizeBytes ?: -1L, 0L, null),
+                error = null
+            )
+        }
         viewModelScope.launchSafely {
             try {
-                val apk = updateRepository.downloadApk(info)
-                _updateState.value = _updateState.value.copy(
-                    isDownloading = false,
-                    downloadedApk = apk
-                )
+                val apk = updateRepository.downloadApk(info) { progress ->
+                    _updateState.update { it.copy(downloadProgress = progress) }
+                }
+                _updateState.update {
+                    it.copy(
+                        isDownloading = false,
+                        downloadProgress = null,
+                        downloadedApk = apk
+                    )
+                }
             } catch (e: CancellationException) {
-                _updateState.value = _updateState.value.copy(isDownloading = false)
+                _updateState.update { it.copy(isDownloading = false, downloadProgress = null) }
                 throw e
             } catch (e: Exception) {
-                _updateState.value = _updateState.value.copy(
-                    isDownloading = false,
-                    error = e.message ?: "Download failed"
-                )
+                _updateState.update {
+                    it.copy(
+                        isDownloading = false,
+                        downloadProgress = null,
+                        error = e.message ?: "Download failed"
+                    )
+                }
             }
         }
     }
 
     /** Clears the downloaded file once the system installer has been launched. */
     fun consumeDownloadedUpdate() {
-        _updateState.value = _updateState.value.copy(downloadedApk = null)
+        notificationManager.cancelUpdateNotification()
+        _updateState.update { it.copy(downloadedApk = null) }
     }
 
     private fun currentVersionName(): String = BuildConfig.VERSION_NAME.substringBefore("-debug")

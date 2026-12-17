@@ -5,4 +5,6 @@
     <string name="notification_channel_live_desc">Shows real-time download/upload speed and active Wi-Fi SSID or mobile network</string>
     <string name="notification_channel_alerts_name">Data Limit Alerts</string>
     <string name="notification_channel_alerts_desc">Warns when Wi-Fi SSID, mobile data, or app data thresholds are reached</string>
+    <string name="notification_channel_updates_name">App Updates</string>
+    <string name="notification_channel_updates_desc">Notifies when a new version of NetScope is available to install</string>
 </resources>

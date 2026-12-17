@@ -1,5 +1,6 @@
 package com.netscope.watcher.domain.repository
 
+import com.netscope.watcher.domain.model.DownloadProgress
 import com.netscope.watcher.domain.model.UpdateInfo
 import java.io.File
 
@@ -12,6 +13,9 @@ interface UpdateRepository {
     /** Latest published release, or null when offline / nothing published yet. */
     suspend fun fetchLatestRelease(): UpdateInfo?
 
-    /** Downloads [info] into the app cache and returns the ready-to-install APK. */
-    suspend fun downloadApk(info: UpdateInfo): File
+    /** Downloads [info] into the app cache, reporting [onProgress], and returns the ready-to-install APK. */
+    suspend fun downloadApk(
+        info: UpdateInfo,
+        onProgress: (DownloadProgress) -> Unit = {}
+    ): File
 }

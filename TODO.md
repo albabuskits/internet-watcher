@@ -34,3 +34,30 @@
 - [x] **Step 5: Push to GitHub & Run Release Workflow**
   - Verify `git diff` and commit all changes cleanly to `main`.
   - Push to `origin main` and monitor `.github/workflows/android-build.yml` until tests, lint, APK builds, and `v1.7.0` GitHub Release complete successfully.
+
+---
+
+# NetScope v1.8.0 Implementation TODO (Update Notification & Download Progress)
+
+- [x] **Step 6: Update Model, Download Progress & ETA Estimator, and Repository**
+  - Extend `UpdateInfo` with `apkSizeBytes: Long? = null` and add `DownloadProgress` model (downloaded bytes, total bytes, percentage, bytes/sec, estimated remaining time).
+  - Add pure helper `DownloadProgressTracker` (calculates smoothed speed and ETA millis cleanly, unit-testable).
+  - Update `UpdateRepository` / `UpdateRepositoryImpl` to parse GitHub asset `size`, resolve `contentLengthLong` fallback, and stream download progress via `onProgress`.
+  - Persist `lastNotifiedUpdateVersion` & `lastUpdateCheckMillis` in `PreferencesRepository` / `PreferencesManager` to avoid duplicate update notifications.
+
+- [x] **Step 7: New-Version Notification Bar Alert & Background Check**
+  - Add `CHANNEL_APP_UPDATES` and `notifyUpdateAvailable` / `cancelUpdateNotification` in `NetScopeNotificationManager` (plus string resources in `strings.xml`).
+  - Wire `MainActivity` (`EXTRA_OPEN_UPDATE` in `onCreate` & `onNewIntent`) and `MainViewModel` so tapping the update notification opens/re-shows the update dialog, and discovering a newer version posts the notification once per version.
+  - Also check for updates on a 6h throttle in `AccountingSyncWorker` so the user gets notified in the notification bar even when the app is closed.
+
+- [x] **Step 8: Update Pop-Up Dialog with File Size, Percentage & ETA**
+  - Update `UpdateUiState` in `MainViewModel` with `downloadProgress: DownloadProgress?`.
+  - Upgrade `UpdateAvailableDialog` to show:
+    - File size before and during download (e.g. `1.42 MB / 2.34 MB`).
+    - Determinate `LinearProgressIndicator` + percentage (`61%`).
+    - Estimated time remaining (`Est. remaining: 3s`) + live download speed.
+
+- [ ] **Step 9: Tests, Versioning (`v1.8.0`), Push & Release Workflow**
+  - Add unit tests for `DownloadProgressTracker` / `DownloadProgress` percentage & ETA calculations.
+  - Bump `app/build.gradle.kts` to `versionCode = 9`, `versionName = "1.8.0"` (keeping `applicationId = "com.netscope.watcher"` and permanent release signing).
+  - Update `.github/workflows/android-build.yml` release notes for `v1.8.0`, push to `origin main`, and monitor workflow until `v1.8.0` release succeeds.
