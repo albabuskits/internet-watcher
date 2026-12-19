@@ -16,13 +16,8 @@ android {
         applicationId = "com.netscope.watcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.13.0"
-
-        val supabaseUrl = (System.getenv("SUPABASE_URL") ?: "").trim().replace("\"", "\\\"")
-        val supabaseAnonKey = (System.getenv("SUPABASE_ANON_KEY") ?: "").trim().replace("\"", "\\\"")
-        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
+        versionCode = 13
+        versionName = "1.12.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

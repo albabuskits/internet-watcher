@@ -20,4 +20,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "NetScope"
-include(":app", ":admin")
+include(":app")

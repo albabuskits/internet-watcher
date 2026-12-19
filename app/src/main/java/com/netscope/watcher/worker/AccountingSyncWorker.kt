@@ -7,7 +7,6 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.netscope.watcher.data.telemetry.TelemetryClient
 import com.netscope.watcher.engine.collector.ActiveNetworkProbe
 import com.netscope.watcher.engine.reconciler.AccountingEngine
 import com.netscope.watcher.util.logError
@@ -22,8 +21,7 @@ class AccountingSyncWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val accountingEngine: AccountingEngine,
     private val activeNetworkProbe: ActiveNetworkProbe,
-    private val appUpdateChecker: AppUpdateChecker,
-    private val telemetryClient: TelemetryClient
+    private val appUpdateChecker: AppUpdateChecker
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
@@ -36,11 +34,6 @@ class AccountingSyncWorker @AssistedInject constructor(
                 .onFailure { error ->
                     if (error is CancellationException) throw error
                     logError("Background update check skipped", error)
-                }
-            runCatching { telemetryClient.sendPingIfEligible(force = false) }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    logError("Optional telemetry ping skipped", error)
                 }
             Result.success()
         } catch (e: CancellationException) {

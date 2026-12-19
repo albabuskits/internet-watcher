@@ -41,10 +41,10 @@ jobs:
           key: ${{ runner.os }}-robolectric-m2-v1
 
       - name: Run unit & Room integration tests
-        run: ./gradlew :app:testDebugUnitTest :admin:testDebugUnitTest --no-daemon -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
+        run: ./gradlew testDebugUnitTest --no-daemon -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
 
       - name: Run Android Lint
-        run: ./gradlew :app:lintDebug :admin:lintDebug --no-daemon
+        run: ./gradlew lintDebug --no-daemon
 
       - name: Prepare Release Keystore
         env:
@@ -69,29 +69,22 @@ jobs:
               -dname "CN=NetScope, OU=Mobile, O=NetScope, L=Local, S=Local, C=US"
           fi
 
-      - name: Build Debug APKs
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-        run: ./gradlew :app:assembleDebug :admin:assembleDebug --no-daemon
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon
 
-      - name: Build Signed Release APKs
+      - name: Build Signed Release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'netscope_release_pass' }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'netscope' }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'netscope_release_pass' }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-        run: ./gradlew :app:assembleRelease :admin:assembleRelease --no-daemon
+        run: ./gradlew assembleRelease --no-daemon
 
       - name: Upload Test Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-reports
-          path: |
-            app/build/reports/tests/
-            admin/build/reports/tests/
+          path: app/build/reports/tests/
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
@@ -105,12 +98,6 @@ jobs:
           name: netscope-release-apk
           path: app/build/outputs/apk/release/*.apk
 
-      - name: Upload Admin Release APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: netscope-admin-release-apk
-          path: admin/build/outputs/apk/release/*.apk
-
       # Publishes the signed APK to GitHub Releases so installed apps can find it
       # automatically. Only main builds publish; PR builds stay artifacts-only.
       - name: Publish GitHub Release
@@ -123,9 +110,7 @@ jobs:
           VERSION_CODE=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts | head -1)
           TAG="v$VERSION"
           ASSET="netscope-$VERSION.apk"
-          ADMIN_ASSET="netscope-admin-$VERSION.apk"
           cp app/build/outputs/apk/release/app-release.apk "$ASSET"
-          cp admin/build/outputs/apk/release/admin-release.apk "$ADMIN_ASSET"
 
           {
             echo "NetScope $VERSION (versionCode $VERSION_CODE)"
@@ -133,17 +118,15 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Separate NetScope Admin Android app (netscope-admin-$VERSION.apk): sign in with Supabase Auth to view opted-in installs (active 24h/7d/30d), app version, Android OS, country/timezone, device model breakdowns, and manage user feedback."
-            echo "- Privacy-minimal opt-in diagnostics (off by default) & in-app Send Feedback dialog in NetScope Settings. Never sends GPS, Wi-Fi SSIDs, app lists, or browsing traffic."
-            echo "- Includes complete Supabase setup SQL (docs/supabase_schema.sql) and guide (docs/SUPABASE_SETUP.md)."
-            echo "- Includes all v1.12.0 features: high-importance update notifications, VPN app blocker, dynamic network detail totals, 4-tab UI, and modern adaptive icon."
+            echo "- Reliable update notifications: upgraded update alerts to a high-importance channel (netscope_app_updates_v2) with an 'Update now' button, added periodic 30-minute checks inside the live monitor service so Doze never delays alerts, stopped suppressing updates when notification permission was denied, and added a manual 'Check for App Updates' button in Settings."
+            echo "- Includes all v1.11.0 features: on-device VPN app blocker (firewall), dynamic period totals on Network Detail screens, streamlined 4-tab UI, and modern adaptive shield icon."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ASSET" "$ADMIN_ASSET" --clobber
+            gh release upload "$TAG" "$ASSET" --clobber
             gh release edit "$TAG" --title "NetScope $TAG" --notes-file release-notes.md --latest
           else
-            gh release create "$TAG" "$ASSET" "$ADMIN_ASSET" \
+            gh release create "$TAG" "$ASSET" \
               --title "NetScope $TAG" \
               --notes-file release-notes.md \
               --target "$GITHUB_SHA"
