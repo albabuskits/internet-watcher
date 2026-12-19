@@ -13,6 +13,8 @@ import com.netscope.watcher.BuildConfig
 import com.netscope.watcher.data.backup.RestoreRecoveryRequiredException
 import com.netscope.watcher.data.repository.RepositoryMappers.toDomain
 import com.netscope.watcher.data.db.dao.AppDao
+import com.netscope.watcher.data.telemetry.FeedbackCategory
+import com.netscope.watcher.data.telemetry.TelemetryClient
 import com.netscope.watcher.domain.model.AppRecord
 import com.netscope.watcher.domain.model.DataLimit
 import com.netscope.watcher.domain.model.DiagnosticEvent
@@ -61,6 +63,8 @@ data class SettingsUiState(
     val vpnFirewallEnabled: Boolean = false,
     val isFirewallTunnelActive: Boolean = false,
     val blockedCount: Int = 0,
+    val telemetryOptIn: Boolean = false,
+    val telemetryConfigured: Boolean = false,
     val limits: List<DataLimit> = emptyList(),
     val networks: List<NetworkRecord> = emptyList(),
     val apps: List<AppRecord> = emptyList(),
@@ -87,7 +91,8 @@ class SettingsViewModel @Inject constructor(
     private val backupRepository: BackupRepository,
     private val diagnosticRepository: DiagnosticRepository,
     private val appDao: AppDao,
-    private val appUpdateChecker: AppUpdateChecker
+    private val appUpdateChecker: AppUpdateChecker,
+    private val telemetryClient: TelemetryClient
 ) : ViewModel() {
 
     private val appsFlow = MutableStateFlow<List<AppRecord>>(emptyList())
@@ -97,6 +102,9 @@ class SettingsViewModel @Inject constructor(
 
     private val _backupOperation = MutableStateFlow<BackupOperation?>(null)
     val backupOperation: StateFlow<BackupOperation?> = _backupOperation.asStateFlow()
+
+    private val _isSubmittingFeedback = MutableStateFlow(false)
+    val isSubmittingFeedback: StateFlow<Boolean> = _isSubmittingFeedback.asStateFlow()
 
     init {
         refreshSystemInfo()
@@ -119,10 +127,23 @@ class SettingsViewModel @Inject constructor(
     private val firewallPart = combine(
         preferencesRepository.vpnFirewallEnabled,
         preferencesRepository.blockedAppPackages,
-        NetScopeFirewallVpnService.isTunnelActive
-    ) { enabled, blocked, active ->
-        Triple(enabled, FirewallPackages.sanitizeBlockedSet(blocked, context.packageName).size, active)
+        NetScopeFirewallVpnService.isTunnelActive,
+        preferencesRepository.telemetryOptIn
+    ) { enabled, blocked, active, telemetryOptIn ->
+        FirewallAndTelemetry(
+            enabled = enabled,
+            blockedCount = FirewallPackages.sanitizeBlockedSet(blocked, context.packageName).size,
+            isActive = active,
+            telemetryOptIn = telemetryOptIn
+        )
     }
+
+    private data class FirewallAndTelemetry(
+        val enabled: Boolean,
+        val blockedCount: Int,
+        val isActive: Boolean,
+        val telemetryOptIn: Boolean
+    )
 
     private val prefsWithFirewall = combine(prefsPart, firewallPart) { prefs, fw -> prefs to fw }
 
@@ -133,15 +154,16 @@ class SettingsViewModel @Inject constructor(
         appsFlow,
         feasibilityFlow
     ) { (prefs, fw), limits, nets, apps, feas ->
-        val (fwEnabled, blockedCount, fwActive) = fw
         SettingsUiState(
             themeMode = prefs.themeMode,
             speedUnit = prefs.speedUnit,
             liveNotificationEnabled = prefs.liveNotificationEnabled,
             pollingIntervalSeconds = prefs.pollingIntervalSeconds,
-            vpnFirewallEnabled = fwEnabled,
-            isFirewallTunnelActive = fwActive,
-            blockedCount = blockedCount,
+            vpnFirewallEnabled = fw.enabled,
+            isFirewallTunnelActive = fw.isActive,
+            blockedCount = fw.blockedCount,
+            telemetryOptIn = fw.telemetryOptIn,
+            telemetryConfigured = telemetryClient.isConfigured,
             limits = limits,
             networks = nets,
             apps = apps,
@@ -199,6 +221,54 @@ class SettingsViewModel @Inject constructor(
             preferencesRepository.clearBlockedApps()
             NetScopeFirewallVpnService.sync(context)
             _sideEffects.emit(SettingsSideEffect.Message("Unblocked all apps"))
+        }
+    }
+
+    fun setTelemetryOptIn(enabled: Boolean) {
+        viewModelScope.launchSafely(Dispatchers.IO) {
+            preferencesRepository.setTelemetryOptIn(enabled)
+            if (enabled) {
+                val sent = telemetryClient.sendPingIfEligible(force = true)
+                val msg = when {
+                    !telemetryClient.isConfigured -> "Preference saved (backend URL not configured in this build)."
+                    sent -> "Thank you! Anonymous diagnostics enabled."
+                    else -> "Enabled — will sync when online."
+                }
+                _sideEffects.emit(SettingsSideEffect.Message(msg))
+            } else {
+                _sideEffects.emit(SettingsSideEffect.Message("Anonymous diagnostics disabled."))
+            }
+        }
+    }
+
+    fun submitFeedback(
+        message: String,
+        category: FeedbackCategory,
+        rating: Int?,
+        includeDeviceInfo: Boolean,
+        onDone: (Boolean) -> Unit
+    ) {
+        if (_isSubmittingFeedback.value) return
+        _isSubmittingFeedback.value = true
+        viewModelScope.launchSafely(Dispatchers.IO) {
+            try {
+                val result = telemetryClient.submitFeedback(
+                    message = message,
+                    category = category,
+                    rating = rating,
+                    includeDeviceInfo = includeDeviceInfo
+                )
+                if (result.isSuccess) {
+                    _sideEffects.emit(SettingsSideEffect.Message("Feedback sent — thank you!"))
+                    withContext(Dispatchers.Main) { onDone(true) }
+                } else {
+                    val err = result.exceptionOrNull()?.message ?: "Could not send feedback."
+                    _sideEffects.emit(SettingsSideEffect.Message(err))
+                    withContext(Dispatchers.Main) { onDone(false) }
+                }
+            } finally {
+                _isSubmittingFeedback.value = false
+            }
         }
     }
 

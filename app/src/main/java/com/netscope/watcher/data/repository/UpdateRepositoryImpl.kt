@@ -44,7 +44,9 @@ class UpdateRepositoryImpl @Inject constructor(
         if (release.draft || release.prerelease) return@withContext null
 
         val apkAsset = release.assets.firstOrNull {
-            it.name.orEmpty().endsWith(".apk", ignoreCase = true) &&
+            val name = it.name.orEmpty()
+            name.endsWith(".apk", ignoreCase = true) &&
+                !name.contains("admin", ignoreCase = true) &&
                 !it.downloadUrl.isNullOrBlank()
         } ?: return@withContext null
         val version = release.tagName.orEmpty().removePrefix("v")

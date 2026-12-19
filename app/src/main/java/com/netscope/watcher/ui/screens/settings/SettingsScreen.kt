@@ -26,11 +26,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -61,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.netscope.watcher.data.telemetry.FeedbackCategory
 import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.model.ThemeMode
 import com.netscope.watcher.domain.util.BackupNaming
@@ -86,7 +91,9 @@ fun SettingsScreen(
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val backupOperation by viewModel.backupOperation.collectAsStateWithLifecycle()
+    val isSubmittingFeedback by viewModel.isSubmittingFeedback.collectAsStateWithLifecycle()
     var showAddLimitDialog by remember { mutableStateOf(false) }
+    var showFeedbackDialog by remember { mutableStateOf(false) }
     var showRestartDialog by rememberSaveable { mutableStateOf(false) }
     var pendingRestore by remember { mutableStateOf<Pair<android.net.Uri, String>?>(null) }
     var recoveryMessage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -521,6 +528,79 @@ fun SettingsScreen(
             }
         }
 
+        // Optional Feedback & Anonymous Diagnostics
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                imageVector = Icons.Rounded.Feedback,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text("Feedback & Diagnostics", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Optional — off by default",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Share Anonymous Diagnostics", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "Sends only a random install ID, app version, device model, Android version, country code (no GPS), and timezone. Never sends Wi-Fi names, GPS, app lists, or traffic.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = state.telemetryOptIn,
+                            onCheckedChange = viewModel::setTelemetryOptIn,
+                            modifier = Modifier.netScopeFocusRing(RoundedCornerShape(16.dp))
+                        )
+                    }
+
+                    if (!state.telemetryConfigured) {
+                        Text(
+                            text = "Note: No backend server is configured in this build yet.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberMobile
+                        )
+                    }
+
+                    Button(
+                        onClick = { showFeedbackDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .netScopeFocusRing(RoundedCornerShape(20.dp))
+                    ) {
+                        Text("Send Feedback")
+                    }
+                }
+            }
+        }
+
         // VPN Firewall & Statistics shortcut
         item {
             Card(
@@ -659,6 +739,23 @@ fun SettingsScreen(
         )
     }
 
+    if (showFeedbackDialog) {
+        SendFeedbackDialog(
+            isSubmitting = isSubmittingFeedback,
+            onDismiss = { if (!isSubmittingFeedback) showFeedbackDialog = false },
+            onSubmit = { message, category, rating, includeDevice ->
+                viewModel.submitFeedback(
+                    message = message,
+                    category = category,
+                    rating = rating,
+                    includeDeviceInfo = includeDevice
+                ) { success ->
+                    if (success) showFeedbackDialog = false
+                }
+            }
+        )
+    }
+
     if (pendingRestore != null) {
         val (uri, name) = pendingRestore!!
         AlertDialog(
@@ -720,6 +817,88 @@ fun SettingsScreen(
             }
         )
     }
+}
+
+@Composable
+private fun SendFeedbackDialog(
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (String, FeedbackCategory, Int?, Boolean) -> Unit
+) {
+    var category by remember { mutableStateOf(FeedbackCategory.GENERAL) }
+    var rating by remember { mutableStateOf(0) }
+    var message by remember { mutableStateOf("") }
+    var includeDeviceInfo by remember { mutableStateOf(true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Send Feedback") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FeedbackCategory.entries.forEach { cat ->
+                        FilterChip(
+                            selected = category == cat,
+                            onClick = { category = cat },
+                            label = { Text(cat.label.substringBefore(' '), style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Rating:", style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.width(6.dp))
+                    for (star in 1..5) {
+                        IconButton(
+                            onClick = { rating = if (rating == star) 0 else star },
+                            modifier = Modifier.netScopeFocusRing(CircleShape)
+                        ) {
+                            Icon(
+                                imageVector = if (star <= rating) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                contentDescription = "Rate $star stars",
+                                tint = if (star <= rating) AmberMobile else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = message,
+                    onValueChange = { if (it.length <= 2000) message = it },
+                    label = { Text("Tell us what works or what to fix") },
+                    minLines = 3,
+                    maxLines = 6,
+                    enabled = !isSubmitting,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = includeDeviceInfo,
+                        onCheckedChange = { includeDeviceInfo = it },
+                        enabled = !isSubmitting
+                    )
+                    Text(
+                        text = "Include app version, device model, Android OS, country & timezone",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isSubmitting && message.trim().isNotEmpty(),
+                onClick = {
+                    onSubmit(message, category, rating.takeIf { it in 1..5 }, includeDeviceInfo)
+                }
+            ) {
+                Text(if (isSubmitting) "Sending..." else "Send")
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !isSubmitting, onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

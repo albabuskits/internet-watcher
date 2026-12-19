@@ -17,6 +17,7 @@ import com.netscope.watcher.domain.repository.PreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,6 +41,9 @@ class PreferencesManager @Inject constructor(
         val LAST_UPDATE_CHECK_MILLIS = longPreferencesKey("last_update_check_millis")
         val VPN_FIREWALL_ENABLED = booleanPreferencesKey("vpn_firewall_enabled")
         val BLOCKED_APP_PACKAGES = stringSetPreferencesKey("blocked_app_packages")
+        val TELEMETRY_OPT_IN = booleanPreferencesKey("telemetry_opt_in")
+        val TELEMETRY_INSTALL_ID = stringPreferencesKey("telemetry_install_id")
+        val LAST_TELEMETRY_PING_MILLIS = longPreferencesKey("last_telemetry_ping_millis")
     }
 
     override val selectedNetworkFilter: Flow<NetworkFilter> =
@@ -92,6 +96,21 @@ class PreferencesManager @Inject constructor(
     override val blockedAppPackages: Flow<Set<String>> =
         context.netScopeDataStore.data.map { prefs ->
             prefs[Keys.BLOCKED_APP_PACKAGES] ?: emptySet()
+        }
+
+    override val telemetryOptIn: Flow<Boolean> =
+        context.netScopeDataStore.data.map { prefs ->
+            prefs[Keys.TELEMETRY_OPT_IN] ?: false
+        }
+
+    override val telemetryInstallId: Flow<String?> =
+        context.netScopeDataStore.data.map { prefs ->
+            prefs[Keys.TELEMETRY_INSTALL_ID]
+        }
+
+    override val lastTelemetryPingMillis: Flow<Long> =
+        context.netScopeDataStore.data.map { prefs ->
+            prefs[Keys.LAST_TELEMETRY_PING_MILLIS] ?: 0L
         }
 
     override suspend fun setSelectedNetworkFilter(filter: NetworkFilter) {
@@ -165,6 +184,33 @@ class PreferencesManager @Inject constructor(
     override suspend fun clearBlockedApps() {
         context.netScopeDataStore.edit { prefs ->
             prefs[Keys.BLOCKED_APP_PACKAGES] = emptySet()
+        }
+    }
+
+    override suspend fun setTelemetryOptIn(enabled: Boolean) {
+        context.netScopeDataStore.edit { prefs ->
+            prefs[Keys.TELEMETRY_OPT_IN] = enabled
+        }
+    }
+
+    override suspend fun getOrCreateTelemetryInstallId(): String {
+        var resolved = ""
+        context.netScopeDataStore.edit { prefs ->
+            val existing = prefs[Keys.TELEMETRY_INSTALL_ID]
+            if (!existing.isNullOrBlank()) {
+                resolved = existing
+            } else {
+                val created = UUID.randomUUID().toString()
+                prefs[Keys.TELEMETRY_INSTALL_ID] = created
+                resolved = created
+            }
+        }
+        return resolved
+    }
+
+    override suspend fun setLastTelemetryPingMillis(timestampMillis: Long) {
+        context.netScopeDataStore.edit { prefs ->
+            prefs[Keys.LAST_TELEMETRY_PING_MILLIS] = timestampMillis
         }
     }
 }

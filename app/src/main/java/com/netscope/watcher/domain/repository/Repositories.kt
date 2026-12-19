@@ -90,6 +90,9 @@ interface PreferencesRepository {
     val lastUpdateCheckMillis: Flow<Long>
     val vpnFirewallEnabled: Flow<Boolean>
     val blockedAppPackages: Flow<Set<String>>
+    val telemetryOptIn: Flow<Boolean>
+    val telemetryInstallId: Flow<String?>
+    val lastTelemetryPingMillis: Flow<Long>
 
     suspend fun setSelectedNetworkFilter(filter: NetworkFilter)
     suspend fun setThemeMode(mode: ThemeMode)
@@ -102,6 +105,9 @@ interface PreferencesRepository {
     suspend fun setVpnFirewallEnabled(enabled: Boolean)
     suspend fun setAppsBlocked(packageNames: Collection<String>, blocked: Boolean)
     suspend fun clearBlockedApps()
+    suspend fun setTelemetryOptIn(enabled: Boolean)
+    suspend fun getOrCreateTelemetryInstallId(): String
+    suspend fun setLastTelemetryPingMillis(timestampMillis: Long)
 }
 
 interface DiagnosticRepository {

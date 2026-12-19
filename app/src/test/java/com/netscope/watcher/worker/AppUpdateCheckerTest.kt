@@ -152,6 +152,9 @@ class AppUpdateCheckerTest {
         override val lastUpdateCheckMillis: Flow<Long> = lastCheck
         override val vpnFirewallEnabled: Flow<Boolean> = MutableStateFlow(false)
         override val blockedAppPackages: Flow<Set<String>> = MutableStateFlow(emptySet())
+        override val telemetryOptIn: Flow<Boolean> = MutableStateFlow(false)
+        override val telemetryInstallId: Flow<String?> = MutableStateFlow(null)
+        override val lastTelemetryPingMillis: Flow<Long> = MutableStateFlow(0L)
 
         override suspend fun setSelectedNetworkFilter(filter: NetworkFilter) {}
         override suspend fun setThemeMode(mode: ThemeMode) {}
@@ -168,5 +171,8 @@ class AppUpdateCheckerTest {
         override suspend fun setVpnFirewallEnabled(enabled: Boolean) {}
         override suspend fun setAppsBlocked(packageNames: Collection<String>, blocked: Boolean) {}
         override suspend fun clearBlockedApps() {}
+        override suspend fun setTelemetryOptIn(enabled: Boolean) {}
+        override suspend fun getOrCreateTelemetryInstallId(): String = "00000000-0000-0000-0000-000000000001"
+        override suspend fun setLastTelemetryPingMillis(timestampMillis: Long) {}
     }
 }
