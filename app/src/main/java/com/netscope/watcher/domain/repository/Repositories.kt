@@ -88,6 +88,8 @@ interface PreferencesRepository {
     val pollingIntervalSeconds: Flow<Int>
     val lastNotifiedUpdateVersion: Flow<String?>
     val lastUpdateCheckMillis: Flow<Long>
+    val vpnFirewallEnabled: Flow<Boolean>
+    val blockedAppPackages: Flow<Set<String>>
 
     suspend fun setSelectedNetworkFilter(filter: NetworkFilter)
     suspend fun setThemeMode(mode: ThemeMode)
@@ -97,6 +99,9 @@ interface PreferencesRepository {
     suspend fun setPollingIntervalSeconds(seconds: Int)
     suspend fun setLastNotifiedUpdateVersion(version: String)
     suspend fun setLastUpdateCheckMillis(timestampMillis: Long)
+    suspend fun setVpnFirewallEnabled(enabled: Boolean)
+    suspend fun setAppsBlocked(packageNames: Collection<String>, blocked: Boolean)
+    suspend fun clearBlockedApps()
 }
 
 interface DiagnosticRepository {

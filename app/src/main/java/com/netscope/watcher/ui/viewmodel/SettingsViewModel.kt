@@ -27,6 +27,8 @@ import com.netscope.watcher.domain.repository.DiagnosticRepository
 import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
 import com.netscope.watcher.domain.util.ByteFormatter
+import com.netscope.watcher.domain.util.FirewallPackages
+import com.netscope.watcher.service.NetScopeFirewallVpnService
 import com.netscope.watcher.service.NetworkMonitorService
 import com.netscope.watcher.ui.permissions.PermissionHelper
 import com.netscope.watcher.util.launchSafely
@@ -54,6 +56,9 @@ data class SettingsUiState(
     val speedUnit: SpeedUnit = SpeedUnit.BYTES,
     val liveNotificationEnabled: Boolean = true,
     val pollingIntervalSeconds: Int = 30,
+    val vpnFirewallEnabled: Boolean = false,
+    val isFirewallTunnelActive: Boolean = false,
+    val blockedCount: Int = 0,
     val limits: List<DataLimit> = emptyList(),
     val networks: List<NetworkRecord> = emptyList(),
     val apps: List<AppRecord> = emptyList(),
@@ -108,18 +113,32 @@ class SettingsViewModel @Inject constructor(
         preferencesRepository.pollingIntervalSeconds
     ) { theme, unit, notif, poll -> PrefsSnapshot(theme, unit, notif, poll) }
 
+    private val firewallPart = combine(
+        preferencesRepository.vpnFirewallEnabled,
+        preferencesRepository.blockedAppPackages,
+        NetScopeFirewallVpnService.isTunnelActive
+    ) { enabled, blocked, active ->
+        Triple(enabled, FirewallPackages.sanitizeBlockedSet(blocked, context.packageName).size, active)
+    }
+
+    private val prefsWithFirewall = combine(prefsPart, firewallPart) { prefs, fw -> prefs to fw }
+
     val uiState: StateFlow<SettingsUiState> = combine(
-        prefsPart,
+        prefsWithFirewall,
         dataLimitRepository.observeAllLimits(),
         networkRepository.observeAllNetworks(),
         appsFlow,
         feasibilityFlow
-    ) { prefs, limits, nets, apps, feas ->
+    ) { (prefs, fw), limits, nets, apps, feas ->
+        val (fwEnabled, blockedCount, fwActive) = fw
         SettingsUiState(
             themeMode = prefs.themeMode,
             speedUnit = prefs.speedUnit,
             liveNotificationEnabled = prefs.liveNotificationEnabled,
             pollingIntervalSeconds = prefs.pollingIntervalSeconds,
+            vpnFirewallEnabled = fwEnabled,
+            isFirewallTunnelActive = fwActive,
+            blockedCount = blockedCount,
             limits = limits,
             networks = nets,
             apps = apps,
@@ -159,6 +178,25 @@ class SettingsViewModel @Inject constructor(
 
     fun setPollingInterval(seconds: Int) {
         viewModelScope.launchSafely { preferencesRepository.setPollingIntervalSeconds(seconds) }
+    }
+
+    fun setVpnFirewallEnabled(enabled: Boolean) {
+        viewModelScope.launchSafely {
+            preferencesRepository.setVpnFirewallEnabled(enabled)
+            if (enabled) {
+                NetScopeFirewallVpnService.sync(context)
+            } else {
+                NetScopeFirewallVpnService.stop(context)
+            }
+        }
+    }
+
+    fun clearBlockedApps() {
+        viewModelScope.launchSafely {
+            preferencesRepository.clearBlockedApps()
+            NetScopeFirewallVpnService.sync(context)
+            _sideEffects.emit(SettingsSideEffect.Message("Unblocked all apps"))
+        }
     }
 
     fun saveLimit(

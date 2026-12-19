@@ -17,6 +17,7 @@ import com.netscope.watcher.R
 import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.engine.reconciler.AlertNotifier
+import com.netscope.watcher.service.NetScopeFirewallVpnService
 import com.netscope.watcher.service.NetworkMonitorService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -32,7 +33,9 @@ class NetScopeNotificationManager @Inject constructor(
         const val CHANNEL_LIVE_MONITOR = "netscope_live_monitor"
         const val CHANNEL_DATA_ALERTS = "netscope_data_alerts"
         const val CHANNEL_APP_UPDATES = "netscope_app_updates"
+        const val CHANNEL_FIREWALL = "netscope_firewall"
         const val LIVE_NOTIFICATION_ID = 1001
+        const val FIREWALL_NOTIFICATION_ID = 1002
         const val UPDATE_NOTIFICATION_ID = 3001
         const val EXTRA_OPEN_UPDATE = "com.netscope.watcher.extra.OPEN_UPDATE"
     }
@@ -66,9 +69,19 @@ class NetScopeNotificationManager @Inject constructor(
             description = context.getString(R.string.notification_channel_updates_desc)
         }
 
+        val firewallChannel = NotificationChannel(
+            CHANNEL_FIREWALL,
+            context.getString(R.string.notification_channel_firewall_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = context.getString(R.string.notification_channel_firewall_desc)
+            setShowBadge(false)
+        }
+
         systemManager.createNotificationChannel(liveChannel)
         systemManager.createNotificationChannel(alertsChannel)
         systemManager.createNotificationChannel(updatesChannel)
+        systemManager.createNotificationChannel(firewallChannel)
     }
 
     fun buildLiveMonitorNotification(
@@ -231,6 +244,44 @@ class NetScopeNotificationManager @Inject constructor(
             .build()
 
         NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, notification)
+    }
+
+    fun buildFirewallNotification(blockedCount: Int): Notification {
+        ensureChannels()
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPendingIntent = PendingIntent.getActivity(
+            context,
+            FIREWALL_NOTIFICATION_ID,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = Intent(context, NetScopeFirewallVpnService::class.java).apply {
+            action = NetScopeFirewallVpnService.ACTION_STOP
+        }
+        val stopPendingIntent = PendingIntent.getService(
+            context,
+            FIREWALL_NOTIFICATION_ID + 1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val label = if (blockedCount == 1) "1 app blocked" else "$blockedCount apps blocked"
+        return NotificationCompat.Builder(context, CHANNEL_FIREWALL)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle("NetScope Firewall • Active")
+            .setContentText("$label from internet (local VPN)")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(openPendingIntent)
+            .addAction(0, "Turn Off", stopPendingIntent)
+            .build()
     }
 
     fun cancelUpdateNotification() {

@@ -26,6 +26,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.netscope.watcher.notification.NetScopeNotificationManager
+import com.netscope.watcher.service.NetScopeFirewallVpnService
 import com.netscope.watcher.service.NetworkMonitorService
 import com.netscope.watcher.ui.adaptive.isTelevisionDevice
 import com.netscope.watcher.ui.permissions.PermissionHelper
@@ -90,6 +91,15 @@ class MainActivity : ComponentActivity() {
                     PermissionHelper.inspect(context).notificationsGranted
                 ) {
                     runCatching { NetworkMonitorService.start(context) }
+                }
+            }
+
+            LaunchedEffect(shellState.onboardingCompleted, shellState.vpnFirewallEnabled) {
+                if (shellState.onboardingCompleted == true &&
+                    shellState.vpnFirewallEnabled &&
+                    NetScopeFirewallVpnService.isPermissionGranted(context)
+                ) {
+                    NetScopeFirewallVpnService.sync(context)
                 }
             }
 

@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CellTower
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Wifi
@@ -49,6 +50,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.netscope.watcher.domain.model.NetworkRecord
 import com.netscope.watcher.domain.model.NetworkType
+import com.netscope.watcher.domain.model.TimeRangeFilter
 import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.ui.components.AppIconImage
 import com.netscope.watcher.ui.components.ProportionalSplitBar
@@ -64,12 +66,16 @@ import com.netscope.watcher.ui.theme.IndigoWifi
 import com.netscope.watcher.ui.viewmodel.NetworkDetailViewModel
 import com.netscope.watcher.ui.viewmodel.NetworksViewModel
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
 @Composable
 fun NetworksScreen(
     onOpenNetworkDetails: (Long) -> Unit,
+    onOpenStats: () -> Unit = {},
     viewModel: NetworksViewModel = hiltViewModel()
 ) {
     val networks by viewModel.networks.collectAsStateWithLifecycle()
@@ -94,15 +100,22 @@ fun NetworksScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Networks", style = MaterialTheme.typography.headlineSmall)
+                    Text("Networks", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text(
-                        "Every Wi-Fi and mobile network you used. Tap one to see its history and top apps.",
+                        "Tap any Wi-Fi or SIM to inspect period usage, charts, and top apps.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (networks.isNotEmpty()) {
-                    StatusPill("${networks.size} tracked", MaterialTheme.colorScheme.primary)
+                IconButton(
+                    onClick = onOpenStats,
+                    modifier = Modifier.netScopeFocusRing(CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.BarChart,
+                        contentDescription = "Open full statistics",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }
@@ -111,13 +124,20 @@ fun NetworksScreen(
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("All-Time Network Split", style = MaterialTheme.typography.titleSmall)
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("All-Time Network Split", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            StatusPill("${networks.size} tracked", MaterialTheme.colorScheme.primary)
+                        }
                         ProportionalSplitBar(
                             leftLabel = "All Wi-Fi",
                             leftBytes = totalWifiBytes,
@@ -262,36 +282,71 @@ fun NetworkDetailScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            item {
+                TimeRangeBar(selectedRange = state.timeRange, onSelectRange = viewModel::selectTimeRange)
+            }
+
             if (net != null) {
                 item {
+                    val periodLabel = remember(state.timeRange) { formatDetailRangeLabel(state.timeRange) }
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                shape = RoundedCornerShape(18.dp)
+                            )
                     ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("All-Time Totals on ${net.networkName}", style = MaterialTheme.typography.titleSmall)
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "$periodLabel on ${net.networkName}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                StatusPill(net.networkType.name, if (net.networkType == NetworkType.MOBILE) AmberMobile else IndigoWifi)
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
                                     Text("Total", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(ByteFormatter.formatBytes(net.totalBytes), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        ByteFormatter.formatBytes(state.periodTotalBytes),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                                 Column {
                                     Text("Download", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(ByteFormatter.formatBytes(net.totalRxBytes), style = MaterialTheme.typography.titleMedium, color = CyanDownload)
+                                    Text(
+                                        ByteFormatter.formatBytes(state.periodRxBytes),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = CyanDownload
+                                    )
                                 }
                                 Column {
                                     Text("Upload", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(ByteFormatter.formatBytes(net.totalTxBytes), style = MaterialTheme.typography.titleMedium, color = EmeraldUpload)
+                                    Text(
+                                        ByteFormatter.formatBytes(state.periodTxBytes),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = EmeraldUpload
+                                    )
                                 }
                             }
                             Text(
-                                text = "Sessions: ${net.sessionCount}  •  Identity Hash: ${net.stableIdentity.take(12)}...",
+                                text = "All-time: ${ByteFormatter.formatBytes(net.totalBytes)}  •  Sessions: ${net.sessionCount}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -301,10 +356,7 @@ fun NetworkDetailScreen(
             }
 
             item {
-                TimeRangeBar(selectedRange = state.timeRange, onSelectRange = viewModel::selectTimeRange)
-            }
-
-            item {
+                val periodLabel = remember(state.timeRange) { formatDetailRangeLabel(state.timeRange) }
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     shape = RoundedCornerShape(16.dp),
@@ -313,7 +365,7 @@ fun NetworkDetailScreen(
                         .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Usage History (${state.timeRange.label})", style = MaterialTheme.typography.titleSmall)
+                        Text("Usage History ($periodLabel)", style = MaterialTheme.typography.titleSmall)
                         TrafficTimelineVicoChart(points = state.dailyHistory)
                     }
                 }
@@ -429,4 +481,13 @@ fun NetworkDetailScreen(
             }
         )
     }
+}
+
+private fun formatDetailRangeLabel(range: TimeRangeFilter): String {
+    if (range !is TimeRangeFilter.Custom) return range.label
+    val zone = ZoneId.systemDefault()
+    val fmt = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
+    val start = Instant.ofEpochMilli(range.startMillis).atZone(zone).toLocalDate().format(fmt)
+    val end = Instant.ofEpochMilli(range.endMillis).atZone(zone).toLocalDate().format(fmt)
+    return if (start == end) start else "$start – $end"
 }

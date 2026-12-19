@@ -33,11 +33,15 @@ class NetworksViewModel @Inject constructor(
 
 data class NetworkDetailUiState(
     val network: NetworkRecord? = null,
-    val timeRange: TimeRangeFilter = TimeRangeFilter.Last30Days,
+    val timeRange: TimeRangeFilter = TimeRangeFilter.Today,
+    val periodRxBytes: Long = 0L,
+    val periodTxBytes: Long = 0L,
     val sessions: List<NetworkSession> = emptyList(),
     val topApps: List<AppUsageSummary> = emptyList(),
     val dailyHistory: List<TimeSeriesUsagePoint> = emptyList()
-)
+) {
+    val periodTotalBytes: Long get() = periodRxBytes + periodTxBytes
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -48,7 +52,14 @@ class NetworkDetailViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val networkId: Long = savedStateHandle.get<Long>("networkId") ?: -1L
-    private val timeRange = MutableStateFlow<TimeRangeFilter>(TimeRangeFilter.Last30Days)
+    private val timeRange = MutableStateFlow<TimeRangeFilter>(TimeRangeFilter.Today)
+
+    private val totalsFlow = timeRange.flatMapLatest { range ->
+        appUsageRepository.observeTotalUsage(
+            networkFilter = NetworkFilter.SingleNetwork(networkId),
+            timeRangeFilter = range
+        )
+    }
 
     private val appsFlow = timeRange.flatMapLatest { range ->
         appUsageRepository.observeAppsUsage(
@@ -66,16 +77,25 @@ class NetworkDetailViewModel @Inject constructor(
         )
     }
 
-    val uiState: StateFlow<NetworkDetailUiState> = combine(
+    private val headerFlow = combine(
         networkRepository.observeNetwork(networkId),
         timeRange,
+        totalsFlow
+    ) { net, range, totals ->
+        Triple(net, range, totals)
+    }
+
+    val uiState: StateFlow<NetworkDetailUiState> = combine(
+        headerFlow,
         networkRepository.observeNetworkSessions(networkId),
         appsFlow,
         chartFlow
-    ) { net, range, sessions, apps, chart ->
+    ) { (net, range, totals), sessions, apps, chart ->
         NetworkDetailUiState(
             network = net,
             timeRange = range,
+            periodRxBytes = totals.first,
+            periodTxBytes = totals.second,
             sessions = sessions,
             topApps = apps,
             dailyHistory = chart

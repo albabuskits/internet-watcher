@@ -81,6 +81,19 @@
                 android:value="Continuous per-SSID network state tracking, live throughput sampling, and data limit alerting" />
         </service>
 
+        <service
+            android:name=".service.NetScopeFirewallVpnService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:foregroundServiceType="specialUse">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Local on-device VPN firewall that blocks internet access for user-selected apps" />
+        </service>
+
         <receiver
             android:name=".receiver.BootCompletedReceiver"
             android:enabled="true"

@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Card
@@ -74,6 +75,7 @@ import java.util.Locale
 fun StatisticsScreen(
     onOpenAppDetails: (Long) -> Unit,
     onOpenNetworkDetails: (Long) -> Unit,
+    onBack: (() -> Unit)? = null,
     viewModel: StatisticsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -115,13 +117,26 @@ fun StatisticsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Stats", style = MaterialTheme.typography.headlineSmall)
-                    Text(
-                        "Pick a time range and compare usage by day, network, or app.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onBack != null) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.netScopeFocusRing(CircleShape)
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Stats", style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            "Pick a time range and compare usage by day, network, or app.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 IconButton(
                     onClick = viewModel::refreshValidationAndDiagnostics,

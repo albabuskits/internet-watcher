@@ -1,5 +1,6 @@
 package com.netscope.watcher.ui.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,8 +14,11 @@ import com.netscope.watcher.domain.model.TimeSeriesUsagePoint
 import com.netscope.watcher.domain.repository.AppUsageRepository
 import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
+import com.netscope.watcher.domain.util.FirewallPackages
+import com.netscope.watcher.service.NetScopeFirewallVpnService
 import com.netscope.watcher.util.launchSafely
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,7 +45,10 @@ data class AppDetailsUiState(
     val overallWifiBytes: Long = 0L,
     val overallMobileBytes: Long = 0L,
     val networkBreakdown: List<AppNetworkBreakdownRow> = emptyList(),
-    val chartPoints: List<TimeSeriesUsagePoint> = emptyList()
+    val chartPoints: List<TimeSeriesUsagePoint> = emptyList(),
+    val isBlocked: Boolean = false,
+    val canBlock: Boolean = false,
+    val vpnFirewallEnabled: Boolean = false
 ) {
     val filteredTotalBytes: Long get() = filteredRxBytes + filteredTxBytes
     val overallTotalBytes: Long get() = overallWifiBytes + overallMobileBytes
@@ -50,10 +57,11 @@ data class AppDetailsUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class AppDetailsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle,
     private val appUsageRepository: AppUsageRepository,
     networkRepository: NetworkRepository,
-    preferencesRepository: PreferencesRepository
+    private val preferencesRepository: PreferencesRepository
 ) : ViewModel() {
 
     private val appId: Long = savedStateHandle.get<Long>("appId") ?: -1L
@@ -89,16 +97,26 @@ class AppDetailsViewModel @Inject constructor(
         Quad(app, filter, period, nets)
     }
 
+    private val firewallFlow = combine(
+        preferencesRepository.vpnFirewallEnabled,
+        preferencesRepository.blockedAppPackages
+    ) { enabled, blocked ->
+        enabled to FirewallPackages.sanitizeBlockedSet(blocked, context.packageName)
+    }
+
     val uiState: StateFlow<AppDetailsUiState> = combine(
         partA,
         filteredTotalsFlow,
         breakdownFlow,
-        chartPointsFlow
-    ) { a, totals, breakdown, chart ->
+        chartPointsFlow,
+        firewallFlow
+    ) { a, totals, breakdown, chart, fw ->
+        val app = a.first
+        val (fwEnabled, blockedPkgs) = fw
         val wifiBytes = breakdown.filter { it.network.networkType == NetworkType.WIFI }.sumOf { it.totalBytes }
         val mobileBytes = breakdown.filter { it.network.networkType == NetworkType.MOBILE }.sumOf { it.totalBytes }
         AppDetailsUiState(
-            app = a.first,
+            app = app,
             selectedFilter = a.second,
             graphPeriod = a.third,
             networks = a.fourth,
@@ -107,7 +125,10 @@ class AppDetailsViewModel @Inject constructor(
             overallWifiBytes = wifiBytes,
             overallMobileBytes = mobileBytes,
             networkBreakdown = breakdown,
-            chartPoints = chart
+            chartPoints = chart,
+            isBlocked = app != null && FirewallPackages.isAppBlocked(app, blockedPkgs, context.packageName),
+            canBlock = app != null && FirewallPackages.blockablePackagesFor(app, context.packageName).isNotEmpty(),
+            vpnFirewallEnabled = fwEnabled
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), AppDetailsUiState())
 
@@ -117,6 +138,21 @@ class AppDetailsViewModel @Inject constructor(
 
     fun selectGraphPeriod(period: AppGraphPeriod) {
         graphPeriod.value = period
+    }
+
+    fun setAppBlocked(blocked: Boolean, enableFirewallIfReady: Boolean = false) {
+        val app = uiState.value.app ?: return
+        val pkgs = FirewallPackages.blockablePackagesFor(app, context.packageName)
+        if (pkgs.isEmpty()) return
+        viewModelScope.launchSafely {
+            preferencesRepository.setAppsBlocked(pkgs, blocked)
+            if (enableFirewallIfReady && NetScopeFirewallVpnService.isPermissionGranted(context)) {
+                preferencesRepository.setVpnFirewallEnabled(true)
+            }
+            if (enableFirewallIfReady || uiState.value.vpnFirewallEnabled) {
+                NetScopeFirewallVpnService.sync(context)
+            }
+        }
     }
 
     private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

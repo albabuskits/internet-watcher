@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.netscope.watcher.domain.model.NetworkFilter
 import com.netscope.watcher.domain.model.SpeedUnit
@@ -37,6 +38,8 @@ class PreferencesManager @Inject constructor(
         val POLLING_INTERVAL_SECONDS = intPreferencesKey("polling_interval_seconds")
         val LAST_NOTIFIED_UPDATE_VERSION = stringPreferencesKey("last_notified_update_version")
         val LAST_UPDATE_CHECK_MILLIS = longPreferencesKey("last_update_check_millis")
+        val VPN_FIREWALL_ENABLED = booleanPreferencesKey("vpn_firewall_enabled")
+        val BLOCKED_APP_PACKAGES = stringSetPreferencesKey("blocked_app_packages")
     }
 
     override val selectedNetworkFilter: Flow<NetworkFilter> =
@@ -79,6 +82,16 @@ class PreferencesManager @Inject constructor(
     override val lastUpdateCheckMillis: Flow<Long> =
         context.netScopeDataStore.data.map { prefs ->
             prefs[Keys.LAST_UPDATE_CHECK_MILLIS] ?: 0L
+        }
+
+    override val vpnFirewallEnabled: Flow<Boolean> =
+        context.netScopeDataStore.data.map { prefs ->
+            prefs[Keys.VPN_FIREWALL_ENABLED] ?: false
+        }
+
+    override val blockedAppPackages: Flow<Set<String>> =
+        context.netScopeDataStore.data.map { prefs ->
+            prefs[Keys.BLOCKED_APP_PACKAGES] ?: emptySet()
         }
 
     override suspend fun setSelectedNetworkFilter(filter: NetworkFilter) {
@@ -126,6 +139,32 @@ class PreferencesManager @Inject constructor(
     override suspend fun setLastUpdateCheckMillis(timestampMillis: Long) {
         context.netScopeDataStore.edit { prefs ->
             prefs[Keys.LAST_UPDATE_CHECK_MILLIS] = timestampMillis
+        }
+    }
+
+    override suspend fun setVpnFirewallEnabled(enabled: Boolean) {
+        context.netScopeDataStore.edit { prefs ->
+            prefs[Keys.VPN_FIREWALL_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setAppsBlocked(packageNames: Collection<String>, blocked: Boolean) {
+        val clean = packageNames.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        if (clean.isEmpty()) return
+        context.netScopeDataStore.edit { prefs ->
+            val current = prefs[Keys.BLOCKED_APP_PACKAGES]?.toMutableSet() ?: mutableSetOf()
+            if (blocked) {
+                current.addAll(clean)
+            } else {
+                current.removeAll(clean)
+            }
+            prefs[Keys.BLOCKED_APP_PACKAGES] = current
+        }
+    }
+
+    override suspend fun clearBlockedApps() {
+        context.netScopeDataStore.edit { prefs ->
+            prefs[Keys.BLOCKED_APP_PACKAGES] = emptySet()
         }
     }
 }

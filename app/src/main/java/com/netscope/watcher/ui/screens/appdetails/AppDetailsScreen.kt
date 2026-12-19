@@ -1,5 +1,9 @@
 package com.netscope.watcher.ui.screens.appdetails
 
+import android.app.Activity
+import android.net.VpnService
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,12 +32,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +56,7 @@ import com.netscope.watcher.ui.components.TrafficTimelineVicoChart
 import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.screens.dashboard.EmptyInfoCard
 import com.netscope.watcher.ui.theme.AmberMobile
+import com.netscope.watcher.ui.theme.CrimsonAlert
 import com.netscope.watcher.ui.theme.CyanDownload
 import com.netscope.watcher.ui.theme.EmeraldUpload
 import com.netscope.watcher.ui.theme.IndigoWifi
@@ -61,8 +70,17 @@ fun AppDetailsScreen(
     onOpenNetworkDetails: (Long) -> Unit,
     viewModel: AppDetailsViewModel = hiltViewModel()
 ) {
+    val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val app = state.app
+
+    val vpnPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            viewModel.setAppBlocked(blocked = true, enableFirewallIfReady = true)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -119,6 +137,69 @@ fun AppDetailsScreen(
                                     color = AmberMobile
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            if (app != null && state.canBlock) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(
+                                width = 1.dp,
+                                color = if (state.isBlocked) CrimsonAlert.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline,
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (state.isBlocked) Icons.Rounded.Block else Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = if (state.isBlocked) CrimsonAlert else EmeraldUpload
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (state.isBlocked) "Internet Blocked" else "Block Internet Access",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (state.isBlocked) {
+                                        "Disconnected on Wi-Fi & Mobile via local VPN"
+                                    } else {
+                                        "Disconnect this app from Wi-Fi & Mobile via local VPN"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = state.isBlocked,
+                                onCheckedChange = { shouldBlock ->
+                                    if (shouldBlock) {
+                                        val prepareIntent = VpnService.prepare(context)
+                                        if (prepareIntent != null) {
+                                            vpnPermissionLauncher.launch(prepareIntent)
+                                        } else {
+                                            viewModel.setAppBlocked(blocked = true, enableFirewallIfReady = true)
+                                        }
+                                    } else {
+                                        viewModel.setAppBlocked(blocked = false)
+                                    }
+                                },
+                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(16.dp))
+                            )
                         }
                     }
                 }

@@ -1,12 +1,13 @@
 package com.netscope.watcher.ui.screens.settings
 
+import android.app.Activity
 import android.content.Intent
+import android.net.VpnService
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,7 +24,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -76,6 +79,8 @@ import kotlinx.coroutines.flow.collectLatest
 @Composable
 fun SettingsScreen(
     onOpenOnboarding: () -> Unit,
+    onOpenStats: () -> Unit = {},
+    onOpenAppsTab: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -85,6 +90,14 @@ fun SettingsScreen(
     var showRestartDialog by rememberSaveable { mutableStateOf(false) }
     var pendingRestore by remember { mutableStateOf<Pair<android.net.Uri, String>?>(null) }
     var recoveryMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val vpnPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            viewModel.setVpnFirewallEnabled(true)
+        }
+    }
 
     val restartApp: () -> Unit = {
         val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
@@ -219,7 +232,7 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Persistent Speed Notification", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "Show live UL/DL speed (Bits or Bytes) & Today's Wi-Fi/Mobile usage in the top notification bar",
+                                "Shows live UL/DL speed (Bits or Bytes) & active SSID / SIM usage in the top notification bar",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -500,26 +513,128 @@ fun SettingsScreen(
             }
         }
 
-        // Honest scope note: no blocking controls are shown because stock
-        // Android does not allow a non-root, non-VPN app to block per-app traffic.
+        // VPN Firewall & Statistics shortcut
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .netScopeFocusRing(RoundedCornerShape(16.dp))
-                    // Focusable so D-pad remote users on TV can reach and scroll
-                    // to this final note even though it has no action button.
-                    .focusable()
+                    .border(
+                        width = 1.dp,
+                        color = if (state.isFirewallTunnelActive) CrimsonAlert.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.outline,
+                        shape = RoundedCornerShape(16.dp)
+                    )
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Per-app blocking — not included in this version", style = MaterialTheme.typography.titleSmall)
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = if (state.isFirewallTunnelActive) CrimsonAlert else EmeraldUpload
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text("VPN App Blocker (Firewall)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = if (state.isFirewallTunnelActive) {
+                                        "Active • ${state.blockedCount} app(s) blocked"
+                                    } else {
+                                        "${state.blockedCount} app(s) selected"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = state.vpnFirewallEnabled,
+                            onCheckedChange = { enable ->
+                                if (enable) {
+                                    val prepare = VpnService.prepare(context)
+                                    if (prepare != null) vpnPermissionLauncher.launch(prepare)
+                                    else viewModel.setVpnFirewallEnabled(true)
+                                } else {
+                                    viewModel.setVpnFirewallEnabled(false)
+                                }
+                            },
+                            modifier = Modifier.netScopeFocusRing(RoundedCornerShape(16.dp))
+                        )
+                    }
                     Text(
-                        "NetScope does not block apps from using Wi-Fi or mobile data. Stock Android has no public API that lets a non-root app block another app's network access without running a VPN or proxy, and NetScope stays passive and VPN-free so it never interferes with your connections. You can still track every app per network, set data limits, and receive alerts. Blocking is left out until it can be added with a clearly disclosed method and your explicit consent.",
+                        "Uses a local on-device VPN tunnel that only routes blocked apps into a blackhole. Unblocked apps bypass the VPN completely at full speed, and no data leaves your device to any VPN server.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onOpenAppsTab,
+                            modifier = Modifier
+                                .weight(1f)
+                                .netScopeFocusRing(RoundedCornerShape(20.dp))
+                        ) {
+                            Text("Manage Apps")
+                        }
+                        if (state.blockedCount > 0) {
+                            TextButton(
+                                onClick = viewModel::clearBlockedApps,
+                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp))
+                            ) {
+                                Text("Unblock All", color = CrimsonAlert)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Full Statistics & Reports shortcut (kept accessible without cluttering bottom nav)
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            imageVector = Icons.Rounded.BarChart,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("Full Statistics & Charts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Compare usage by day, network, or app with custom date ranges",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = onOpenStats,
+                        modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp))
+                    ) {
+                        Text("Open")
+                    }
                 }
             }
         }

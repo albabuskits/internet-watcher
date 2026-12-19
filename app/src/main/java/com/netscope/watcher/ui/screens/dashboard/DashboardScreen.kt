@@ -24,8 +24,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Router
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -34,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,17 +62,21 @@ import com.netscope.watcher.domain.model.NetworkSession
 import com.netscope.watcher.domain.model.NetworkType
 import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.util.ByteFormatter
+import com.netscope.watcher.domain.util.FirewallPackages
 import com.netscope.watcher.ui.components.AppIconImage
 import com.netscope.watcher.ui.components.ConfidenceBadge
+import com.netscope.watcher.ui.components.LiveSpeedSparklineChart
 import com.netscope.watcher.ui.components.NetworkSelectorBar
 import com.netscope.watcher.ui.components.ProportionalSplitBar
 import com.netscope.watcher.ui.components.StatusPill
 import com.netscope.watcher.ui.components.TrafficTimelineVicoChart
 import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.theme.AmberMobile
+import com.netscope.watcher.ui.theme.CrimsonAlert
 import com.netscope.watcher.ui.theme.CyanDownload
 import com.netscope.watcher.ui.theme.EmeraldUpload
 import com.netscope.watcher.ui.theme.IndigoWifi
+import androidx.compose.ui.platform.LocalContext
 import com.netscope.watcher.ui.viewmodel.DashboardViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -76,9 +86,11 @@ import java.util.Locale
 fun DashboardScreen(
     onOpenAppDetails: (Long) -> Unit,
     onOpenNetworkDetails: (Long) -> Unit,
+    onOpenAppsTab: () -> Unit = {},
     onOpenPermissionsSetup: () -> Unit = {},
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
+    val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showGuide by rememberSaveable { mutableStateOf(false) }
     val maxTopAppBytes = remember(state.topAppsToday) {
@@ -155,10 +167,9 @@ fun DashboardScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("How to use NetScope", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text("1. Pick a network filter below (one Wi-Fi, all Wi-Fi, or mobile).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("2. Tap B/s or bps at the top (or on the notification bar) to switch speed units.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("3. Use Apps, Networks, Stats, and Settings for details, history, limits, and backups.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("4. NetScope monitors and alerts only — stock Android does not allow blocking app traffic without VPN or root.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("1. Tap the active network card to inspect Today, Yesterday, Last Month, or Custom totals.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("2. Toggle B/s or bps at the top (or on the notification bar) to switch speed units.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("3. Open Apps to block selected apps from the internet using the local on-device VPN.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -239,14 +250,19 @@ fun DashboardScreen(
                         )
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = "Network All-Time",
+                                text = "Today on Network",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = ByteFormatter.formatBytes(currentRec?.totalBytes ?: 0L),
+                                text = ByteFormatter.formatBytes(state.liveState.activeNetworkTodayBytes),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "All-time: ${ByteFormatter.formatBytes(state.liveState.activeNetworkTotalBytes)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -259,13 +275,13 @@ fun DashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Today Wi-Fi: ${ByteFormatter.formatBytes(state.wifiTodayBytes)}",
+                            text = "All Wi-Fi Today: ${ByteFormatter.formatBytes(state.wifiTodayBytes)}",
                             style = MaterialTheme.typography.labelMedium,
                             color = IndigoWifi,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = "Today Mobile: ${ByteFormatter.formatBytes(state.mobileTodayBytes)}",
+                            text = "Mobile Today: ${ByteFormatter.formatBytes(state.mobileTodayBytes)}",
                             style = MaterialTheme.typography.labelMedium,
                             color = AmberMobile,
                             fontWeight = FontWeight.Medium
@@ -287,6 +303,97 @@ fun DashboardScreen(
                         ) {
                             Text("Fix SSID Permissions")
                         }
+                    }
+                }
+            }
+        }
+
+        // Merged Live Monitor & Firewall Quick Controls
+        item {
+            val isRunning = state.liveState.isMonitoringServiceRunning
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Live Bar & Monitoring", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Shows speed & active SSID / SIM usage in status bar",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = state.liveNotificationEnabled,
+                            onCheckedChange = viewModel::setNotificationEnabled,
+                            modifier = Modifier.netScopeFocusRing(RoundedCornerShape(16.dp))
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = viewModel::toggleForegroundMonitor,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isRunning) CrimsonAlert else MaterialTheme.colorScheme.primary
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .netScopeFocusRing(RoundedCornerShape(12.dp))
+                        ) {
+                            Icon(
+                                imageVector = if (isRunning) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (isRunning) "Stop Monitor" else "Start Monitor",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                        FilterChip(
+                            selected = state.isFirewallTunnelActive,
+                            onClick = onOpenAppsTab,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shield,
+                                    contentDescription = null,
+                                    tint = if (state.isFirewallTunnelActive) CrimsonAlert else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = {
+                                val text = when {
+                                    state.isFirewallTunnelActive -> "${state.blockedCount} Blocked"
+                                    state.blockedCount > 0 -> "VPN Off (${state.blockedCount})"
+                                    else -> "Firewall"
+                                }
+                                Text(text, style = MaterialTheme.typography.labelMedium)
+                            },
+                            modifier = Modifier.netScopeFocusRing(RoundedCornerShape(10.dp))
+                        )
+                    }
+
+                    if (state.liveState.recentSpeedHistory.size >= 2) {
+                        LiveSpeedSparklineChart(
+                            speedHistory = state.liveState.recentSpeedHistory,
+                            speedUnit = state.speedUnit
+                        )
                     }
                 }
             }
@@ -372,9 +479,15 @@ fun DashboardScreen(
             }
         } else {
             items(state.topAppsToday, key = { it.app.id }) { summary ->
+                val isBlocked = FirewallPackages.isAppBlocked(
+                    summary.app,
+                    state.blockedAppPackages,
+                    context.packageName
+                )
                 DashboardAppRow(
                     summary = summary,
                     maxBytes = maxTopAppBytes,
+                    isBlocked = isBlocked,
                     onClick = { onOpenAppDetails(summary.app.id) }
                 )
             }
@@ -471,6 +584,7 @@ private fun MetricTile(
 private fun DashboardAppRow(
     summary: AppUsageSummary,
     maxBytes: Long,
+    isBlocked: Boolean = false,
     onClick: () -> Unit
 ) {
     val share = (summary.totalBytes.toDouble() / maxBytes.coerceAtLeast(1L).toDouble())
@@ -490,12 +604,18 @@ private fun DashboardAppRow(
                 AppIconImage(packageName = summary.app.packageName, contentDescription = summary.app.applicationName)
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = summary.app.applicationName,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = summary.app.applicationName,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (isBlocked) {
+                            StatusPill("BLOCKED", CrimsonAlert)
+                        }
+                    }
                     Text(
                         text = "↓ ${ByteFormatter.formatBytes(summary.receivedBytes)}   ↑ ${ByteFormatter.formatBytes(summary.transmittedBytes)}",
                         style = MaterialTheme.typography.bodySmall,

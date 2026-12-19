@@ -36,7 +36,8 @@ data class MainShellState(
     val onboardingCompleted: Boolean? = null,
     val selectedFilter: NetworkFilter = NetworkFilter.AllNetworks,
     val networks: List<NetworkRecord> = emptyList(),
-    val liveNotificationEnabled: Boolean = true
+    val liveNotificationEnabled: Boolean = true,
+    val vpnFirewallEnabled: Boolean = false
 )
 
 data class UpdateUiState(
@@ -70,19 +71,25 @@ class MainViewModel @Inject constructor(
         checkForUpdates()
     }
 
+    private val flagsFlow = combine(
+        preferencesRepository.liveNotificationEnabled,
+        preferencesRepository.vpnFirewallEnabled
+    ) { liveNotif, vpnEnabled -> liveNotif to vpnEnabled }
+
     val shellState: StateFlow<MainShellState> = combine(
         preferencesRepository.themeMode,
         preferencesRepository.onboardingCompleted,
         preferencesRepository.selectedNetworkFilter,
         networkRepository.observeAllNetworks(),
-        preferencesRepository.liveNotificationEnabled
-    ) { theme, onboarded, filter, networks, liveNotif ->
+        flagsFlow
+    ) { theme, onboarded, filter, networks, (liveNotif, vpnEnabled) ->
         MainShellState(
             themeMode = theme,
             onboardingCompleted = onboarded,
             selectedFilter = filter,
             networks = networks,
-            liveNotificationEnabled = liveNotif
+            liveNotificationEnabled = liveNotif,
+            vpnFirewallEnabled = vpnEnabled
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), MainShellState())
 

@@ -1,9 +1,42 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Deep midnight-navy to teal-slate gradient -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="108"
+                android:endY="108">
+                <item android:offset="0" android:color="#FF091326" />
+                <item android:offset="0.55" android:color="#FF0F2142" />
+                <item android:offset="1" android:color="#FF082E3A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Soft cyan radial glow behind shield emblem -->
+    <path android:pathData="M54,52m-38,0a38,38 0,1 1,76 0a38,38 0,1 1,-76 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="48"
+                android:gradientRadius="40">
+                <item android:offset="0" android:color="#4000E5FF" />
+                <item android:offset="0.6" android:color="#143B82F6" />
+                <item android:offset="1" android:color="#00091326" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Subtle outer telemetry ring -->
     <path
-        android:fillColor="#0B1220"
-        android:pathData="M0,0h108v108h-108z" />
+        android:fillColor="#00000000"
+        android:pathData="M54,54m-40,0a40,40 0,1 1,80 0a40,40 0,1 1,-80 0"
+        android:strokeWidth="0.9"
+        android:strokeColor="#2200E5FF" />
 </vector>

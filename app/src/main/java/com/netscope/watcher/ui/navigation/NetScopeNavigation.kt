@@ -16,11 +16,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -52,7 +50,6 @@ import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.screens.appdetails.AppDetailsScreen
 import com.netscope.watcher.ui.screens.apps.AppsScreen
 import com.netscope.watcher.ui.screens.dashboard.DashboardScreen
-import com.netscope.watcher.ui.screens.livetraffic.LiveTrafficScreen
 import com.netscope.watcher.ui.screens.networks.NetworkDetailScreen
 import com.netscope.watcher.ui.screens.networks.NetworksScreen
 import com.netscope.watcher.ui.screens.onboarding.OnboardingScreen
@@ -67,13 +64,12 @@ enum class TopDestination(
     Dashboard("dashboard", "Home", Icons.Rounded.Dashboard),
     Apps("apps", "Apps", Icons.Rounded.Apps),
     Networks("networks", "Networks", Icons.Rounded.Router),
-    Live("live", "Live", Icons.Rounded.Speed),
-    Stats("stats", "Stats", Icons.Rounded.BarChart),
     Settings("settings", "Settings", Icons.Rounded.Settings)
 }
 
 object Routes {
     const val ONBOARDING = "onboarding"
+    const val STATS = "stats"
     const val APP_DETAILS = "app_details/{appId}"
     const val NETWORK_DETAILS = "network_details/{networkId}"
 
@@ -238,6 +234,7 @@ fun NetScopeRootNav(
                         DashboardScreen(
                             onOpenAppDetails = { appId -> navController.navigate(Routes.appDetails(appId)) },
                             onOpenNetworkDetails = { netId -> navController.navigate(Routes.networkDetails(netId)) },
+                            onOpenAppsTab = { navigateToTopLevel(TopDestination.Apps) },
                             onOpenPermissionsSetup = { navController.navigate(Routes.ONBOARDING) }
                         )
                     }
@@ -250,26 +247,24 @@ fun NetScopeRootNav(
 
                     composable(TopDestination.Networks.route) {
                         NetworksScreen(
-                            onOpenNetworkDetails = { netId -> navController.navigate(Routes.networkDetails(netId)) }
+                            onOpenNetworkDetails = { netId -> navController.navigate(Routes.networkDetails(netId)) },
+                            onOpenStats = { navController.navigate(Routes.STATS) }
                         )
                     }
 
-                    composable(TopDestination.Live.route) {
-                        LiveTrafficScreen(
-                            onOpenAppDetails = { appId -> navController.navigate(Routes.appDetails(appId)) }
-                        )
-                    }
-
-                    composable(TopDestination.Stats.route) {
+                    composable(Routes.STATS) {
                         StatisticsScreen(
                             onOpenAppDetails = { appId -> navController.navigate(Routes.appDetails(appId)) },
-                            onOpenNetworkDetails = { netId -> navController.navigate(Routes.networkDetails(netId)) }
+                            onOpenNetworkDetails = { netId -> navController.navigate(Routes.networkDetails(netId)) },
+                            onBack = { navController.popBackStack() }
                         )
                     }
 
                     composable(TopDestination.Settings.route) {
                         SettingsScreen(
-                            onOpenOnboarding = { navController.navigate(Routes.ONBOARDING) }
+                            onOpenOnboarding = { navController.navigate(Routes.ONBOARDING) },
+                            onOpenStats = { navController.navigate(Routes.STATS) },
+                            onOpenAppsTab = { navigateToTopLevel(TopDestination.Apps) }
                         )
                     }
 
