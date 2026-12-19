@@ -109,7 +109,8 @@ class AppUpdateCheckerTest {
         fakeUpdateRepo.nextRelease = UpdateInfo(
             versionName = "1.12.0",
             downloadUrl = "https://example.com/netscope.apk",
-            releaseUrl = "https://example.com/release"
+            releaseUrl = "https://example.com/release",
+            notes = ""
         )
         val firstOnline = checker.checkForUpdate(
             force = false,
