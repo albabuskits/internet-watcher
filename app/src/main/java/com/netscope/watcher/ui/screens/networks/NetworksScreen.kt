@@ -22,11 +22,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CellTower
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +35,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,6 +54,11 @@ import com.netscope.watcher.domain.model.NetworkType
 import com.netscope.watcher.domain.model.TimeRangeFilter
 import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.ui.components.AppIconImage
+import com.netscope.watcher.ui.components.NetHairlineDivider
+import com.netscope.watcher.ui.components.NetHeroCard
+import com.netscope.watcher.ui.components.NetIconBadge
+import com.netscope.watcher.ui.components.NetSectionHeader
+import com.netscope.watcher.ui.components.NetSurfaceCard
 import com.netscope.watcher.ui.components.ProportionalSplitBar
 import com.netscope.watcher.ui.components.StatusPill
 import com.netscope.watcher.ui.components.TimeRangeBar
@@ -90,7 +96,7 @@ fun NetworksScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -99,22 +105,29 @@ fun NetworksScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Networks", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Networks", style = MaterialTheme.typography.headlineLarge)
                     Text(
-                        "Tap any Wi-Fi or SIM to inspect period usage, charts, and top apps.",
+                        "Tap any Wi-Fi or SIM for period totals & charts",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(
-                    onClick = onOpenStats,
-                    modifier = Modifier.netScopeFocusRing(CircleShape)
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), CircleShape)
+                        .netScopeFocusRing(CircleShape)
+                        .clickable(onClick = onOpenStats),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.BarChart,
                         contentDescription = "Open full statistics",
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -122,24 +135,36 @@ fun NetworksScreen(
 
         if (networks.isNotEmpty()) {
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                NetHeroCard(
+                    accentStart = IndigoWifi,
+                    accentEnd = AmberMobile,
+                    cornerRadius = 22.dp
                 ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("All-Time Network Split", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Column {
+                                Text(
+                                    "All-Time Split",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    ByteFormatter.formatBytes(totalWifiBytes + totalMobileBytes),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             StatusPill("${networks.size} tracked", MaterialTheme.colorScheme.primary)
                         }
                         ProportionalSplitBar(
-                            leftLabel = "All Wi-Fi",
+                            leftLabel = "Wi-Fi",
                             leftBytes = totalWifiBytes,
                             leftColor = IndigoWifi,
                             rightLabel = "Mobile",
@@ -171,69 +196,101 @@ private fun NetworkHistoryCard(
     net: NetworkRecord,
     onClick: () -> Unit
 ) {
-    val df = remember { SimpleDateFormat("MMM d, yyyy HH:mm", Locale.getDefault()) }
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(16.dp),
+    val df = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
+    val isMobile = net.networkType == NetworkType.MOBILE
+    val tint = if (isMobile) AmberMobile else IndigoWifi
+    NetSurfaceCard(
+        cornerRadius = 18.dp,
+        borderColor = if (net.isActive) EmeraldUpload.copy(alpha = 0.4f)
+        else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
         modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-            .netScopeFocusRing(RoundedCornerShape(16.dp))
+            .netScopeFocusRing(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(
-                        imageVector = if (net.networkType == NetworkType.MOBILE) Icons.Rounded.CellTower else Icons.Rounded.Wifi,
-                        contentDescription = null,
-                        tint = if (net.networkType == NetworkType.MOBILE) AmberMobile else IndigoWifi
+                    NetIconBadge(
+                        icon = if (isMobile) Icons.Rounded.CellTower else Icons.Rounded.Wifi,
+                        tint = tint,
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        cornerRadius = 12.dp
                     )
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(net.networkName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                net.networkName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
                             if (net.isActive) {
-                                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(EmeraldUpload))
+                                StatusPill("Live", EmeraldUpload, showDot = true)
                             }
                         }
                         Text(
                             text = buildString {
-                                append(net.networkType.name)
+                                append(if (isMobile) "Mobile" else "Wi-Fi")
                                 net.securityType?.let { append(" • $it") }
                                 net.bssidSuffix?.let { append(" • AP $it") }
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                Text(
-                    text = ByteFormatter.formatBytes(net.totalBytes),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = ByteFormatter.formatBytes(net.totalBytes),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "${net.sessionCount} sessions",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("↓ ${ByteFormatter.formatBytes(net.totalRxBytes)}", style = MaterialTheme.typography.bodySmall, color = CyanDownload)
-                Text("↑ ${ByteFormatter.formatBytes(net.totalTxBytes)}", style = MaterialTheme.typography.bodySmall, color = EmeraldUpload)
-                StatusPill("${net.sessionCount} sessions", MaterialTheme.colorScheme.primary)
+                Text(
+                    "↓ ${ByteFormatter.formatBytes(net.totalRxBytes)}   ↑ ${ByteFormatter.formatBytes(net.totalTxBytes)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Last ${df.format(Date(net.lastSeen))}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-
-            Text(
-                text = "First: ${df.format(Date(net.firstSeen))}  •  Last: ${df.format(Date(net.lastSeen))}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
@@ -250,9 +307,19 @@ fun NetworkDetailScreen(
     var showRenameDialog by remember { mutableStateOf(false) }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(net?.networkName ?: "Network Dashboard") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                ),
+                title = {
+                    Text(
+                        text = net?.networkName ?: "Network",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -279,7 +346,7 @@ fun NetworkDetailScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .padding(padding),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
@@ -289,64 +356,77 @@ fun NetworkDetailScreen(
             if (net != null) {
                 item {
                     val periodLabel = remember(state.timeRange) { formatDetailRangeLabel(state.timeRange) }
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                shape = RoundedCornerShape(18.dp)
-                            )
+                    val isMobile = net.networkType == NetworkType.MOBILE
+                    NetHeroCard(
+                        accentStart = if (isMobile) AmberMobile else IndigoWifi,
+                        accentEnd = CyanDownload
                     ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "$periodLabel on ${net.networkName}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                StatusPill(net.networkType.name, if (net.networkType == NetworkType.MOBILE) AmberMobile else IndigoWifi)
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column {
-                                    Text("Total", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        ByteFormatter.formatBytes(state.periodTotalBytes),
-                                        style = MaterialTheme.typography.titleLarge,
+                                        text = "$periodLabel usage",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = ByteFormatter.formatBytes(state.periodTotalBytes),
+                                        style = MaterialTheme.typography.displaySmall,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
-                                Column {
+                                StatusPill(
+                                    label = if (isMobile) "Mobile" else "Wi-Fi",
+                                    color = if (isMobile) AmberMobile else IndigoWifi,
+                                    showDot = net.isActive
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.5f))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
                                     Text("Download", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
                                         ByteFormatter.formatBytes(state.periodRxBytes),
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Bold,
                                         color = CyanDownload
                                     )
                                 }
-                                Column {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.5f))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
                                     Text("Upload", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
                                         ByteFormatter.formatBytes(state.periodTxBytes),
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Bold,
                                         color = EmeraldUpload
                                     )
                                 }
                             }
+
                             Text(
-                                text = "All-time: ${ByteFormatter.formatBytes(net.totalBytes)}  •  Sessions: ${net.sessionCount}",
+                                text = "All-time: ${ByteFormatter.formatBytes(net.totalBytes)}  •  ${net.sessionCount} sessions",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -357,92 +437,127 @@ fun NetworkDetailScreen(
 
             item {
                 val periodLabel = remember(state.timeRange) { formatDetailRangeLabel(state.timeRange) }
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Usage History ($periodLabel)", style = MaterialTheme.typography.titleSmall)
+                NetSurfaceCard {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "Usage History ($periodLabel)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         TrafficTimelineVicoChart(points = state.dailyHistory)
                     }
                 }
             }
 
             item {
-                Text("Top Applications on This Network", style = MaterialTheme.typography.titleMedium)
+                NetSectionHeader(title = "Top Apps")
             }
 
-            if (state.topApps.isEmpty()) {
-                item {
+            item {
+                if (state.topApps.isEmpty()) {
                     EmptyInfoCard(
                         title = "No app traffic in selected window",
                         body = "Try choosing Last 30 Days or This Month."
                     )
-                }
-            } else {
-                items(state.topApps, key = { it.app.id }) { appSummary ->
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
-                            .netScopeFocusRing(RoundedCornerShape(14.dp))
-                            .clickable { onOpenAppDetails(appSummary.app.id) }
-                    ) {
-                        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AppIconImage(appSummary.app.packageName, appSummary.app.applicationName)
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(appSummary.app.applicationName, style = MaterialTheme.typography.titleSmall)
+                } else {
+                    NetSurfaceCard {
+                        state.topApps.forEachIndexed { index, appSummary ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .netScopeFocusRing(RoundedCornerShape(12.dp))
+                                    .clickable { onOpenAppDetails(appSummary.app.id) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AppIconImage(
+                                    packageName = appSummary.app.packageName,
+                                    contentDescription = appSummary.app.applicationName,
+                                    size = 40.dp
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        appSummary.app.applicationName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        "↓ ${ByteFormatter.formatBytes(appSummary.receivedBytes)}  •  ↑ ${ByteFormatter.formatBytes(appSummary.transmittedBytes)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 Text(
-                                    "↓ ${ByteFormatter.formatBytes(appSummary.receivedBytes)}  ↑ ${ByteFormatter.formatBytes(appSummary.transmittedBytes)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    ByteFormatter.formatBytes(appSummary.totalBytes),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
-                            Text(
-                                ByteFormatter.formatBytes(appSummary.totalBytes),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            if (index < state.topApps.lastIndex) {
+                                NetHairlineDivider(startIndent = 66.dp)
+                            }
                         }
                     }
                 }
             }
 
             item {
-                Text("Connection Sessions (${state.sessions.size})", style = MaterialTheme.typography.titleMedium)
+                NetSectionHeader(
+                    title = "Sessions",
+                    trailing = {
+                        StatusPill("${state.sessions.size}", MaterialTheme.colorScheme.primary)
+                    }
+                )
             }
 
-            items(state.sessions, key = { it.id }) { s ->
-                val df = remember { SimpleDateFormat("MMM d, HH:mm:ss", Locale.getDefault()) }
-                val dur = ((s.endTime ?: System.currentTimeMillis()) - s.startTime).coerceAtLeast(0L)
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(df.format(Date(s.startTime)), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                text = "Duration ${ByteFormatter.formatDuration(dur)} • ${s.measurementQuality.name}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+            if (state.sessions.isNotEmpty()) {
+                item {
+                    val df = remember { SimpleDateFormat("MMM d, HH:mm:ss", Locale.getDefault()) }
+                    NetSurfaceCard {
+                        state.sessions.forEachIndexed { index, s ->
+                            val dur = ((s.endTime ?: System.currentTimeMillis()) - s.startTime).coerceAtLeast(0L)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        df.format(Date(s.startTime)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "${ByteFormatter.formatDuration(dur)} • ${s.measurementQuality.name.lowercase().replace('_', ' ')}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    ByteFormatter.formatBytes(s.totalBytes),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (index < state.sessions.lastIndex) {
+                                NetHairlineDivider(startIndent = 14.dp)
+                            }
                         }
-                        Text(ByteFormatter.formatBytes(s.totalBytes), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -453,13 +568,15 @@ fun NetworkDetailScreen(
         var text by remember { mutableStateOf(net.networkName) }
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
+            shape = RoundedCornerShape(24.dp),
             title = { Text("Label Network") },
             text = {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
                     label = { Text("Display Name") },
-                    singleLine = true
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp)
                 )
             },
             confirmButton = {

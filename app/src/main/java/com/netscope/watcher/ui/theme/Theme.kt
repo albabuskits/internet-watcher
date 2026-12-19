@@ -10,8 +10,12 @@ import com.netscope.watcher.domain.model.ThemeMode
 private val DarkColorScheme = darkColorScheme(
     primary = CyanDownload,
     onPrimary = NetBgDark,
+    primaryContainer = NetSurfaceElevatedDark,
+    onPrimaryContainer = CyanDownload,
     secondary = EmeraldUpload,
     onSecondary = NetBgDark,
+    secondaryContainer = NetSurfaceElevatedDark,
+    onSecondaryContainer = EmeraldUpload,
     tertiary = IndigoWifi,
     background = NetBgDark,
     onBackground = NetTextPrimaryDark,
@@ -20,15 +24,21 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant = NetSurfaceElevatedDark,
     onSurfaceVariant = NetTextSecondaryDark,
     outline = NetOutlineDark,
-    error = CrimsonAlert
+    outlineVariant = NetOutlineDark.copy(alpha = 0.55f),
+    error = CrimsonAlert,
+    onError = NetBgDark
 )
 
 private val LightColorScheme = lightColorScheme(
     primary = CyanDownloadDark,
     onPrimary = NetSurfaceLight,
-    secondary = EmeraldUpload,
+    primaryContainer = NetSurfaceElevatedLight,
+    onPrimaryContainer = CyanDownloadDark,
+    secondary = EmeraldUploadDark,
     onSecondary = NetSurfaceLight,
-    tertiary = IndigoWifi,
+    secondaryContainer = NetSurfaceElevatedLight,
+    onSecondaryContainer = EmeraldUploadDark,
+    tertiary = IndigoWifiDark,
     background = NetBgLight,
     onBackground = NetTextPrimaryLight,
     surface = NetSurfaceLight,
@@ -36,7 +46,9 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = NetSurfaceElevatedLight,
     onSurfaceVariant = NetTextSecondaryLight,
     outline = NetOutlineLight,
-    error = CrimsonAlert
+    outlineVariant = NetOutlineLight.copy(alpha = 0.7f),
+    error = CrimsonAlertDark,
+    onError = NetSurfaceLight
 )
 
 @Composable

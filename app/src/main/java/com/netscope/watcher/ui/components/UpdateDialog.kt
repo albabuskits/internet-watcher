@@ -46,7 +46,8 @@ fun UpdateAvailableDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isDownloading) onDismiss() },
-        title = { Text("Update available") },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("Update available", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(

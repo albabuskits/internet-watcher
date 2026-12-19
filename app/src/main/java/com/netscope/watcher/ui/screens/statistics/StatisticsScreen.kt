@@ -54,6 +54,9 @@ import com.netscope.watcher.domain.model.UsageBarDatum
 import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.ui.components.AppIconImage
 import com.netscope.watcher.ui.components.CustomDateRangeDialog
+import com.netscope.watcher.ui.components.NetHeroCard
+import com.netscope.watcher.ui.components.NetSectionHeader
+import com.netscope.watcher.ui.components.NetSurfaceCard
 import com.netscope.watcher.ui.components.NetworkSelectorBar
 import com.netscope.watcher.ui.components.ProportionalSplitBar
 import com.netscope.watcher.ui.components.StatusPill
@@ -163,34 +166,33 @@ fun StatisticsScreen(
         }
 
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Period Consumption ($rangeLabel)", style = MaterialTheme.typography.titleSmall)
+            NetHeroCard(accentStart = CyanDownload, accentEnd = IndigoWifi) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = rangeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = ByteFormatter.formatBytes(state.totalBytes),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("Total", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(ByteFormatter.formatBytes(state.totalBytes), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        }
-                        Column {
                             Text("Download", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(ByteFormatter.formatBytes(state.rxBytes), style = MaterialTheme.typography.titleMedium, color = CyanDownload)
+                            Text(ByteFormatter.formatBytes(state.rxBytes), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = CyanDownload)
                         }
-                        Column {
+                        Column(horizontalAlignment = Alignment.End) {
                             Text("Upload", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(ByteFormatter.formatBytes(state.txBytes), style = MaterialTheme.typography.titleMedium, color = EmeraldUpload)
+                            Text(ByteFormatter.formatBytes(state.txBytes), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = EmeraldUpload)
                         }
                     }
                     ProportionalSplitBar(
-                        leftLabel = "All Wi-Fi",
+                        leftLabel = "Wi-Fi",
                         leftBytes = state.wifiBytes,
                         leftColor = IndigoWifi,
                         rightLabel = "Mobile",
@@ -202,13 +204,7 @@ fun StatisticsScreen(
         }
 
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-            ) {
+            NetSurfaceCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -290,10 +286,7 @@ fun StatisticsScreen(
         }
 
         item {
-            Text(
-                text = "Breakdown — $rangeLabel",
-                style = MaterialTheme.typography.titleMedium
-            )
+            NetSectionHeader(title = "Breakdown — $rangeLabel")
         }
 
         itemsIndexed(
@@ -304,7 +297,7 @@ fun StatisticsScreen(
         }
 
         item {
-            Text("Per-Network / Per-SSID Summary", style = MaterialTheme.typography.titleMedium)
+            NetSectionHeader(title = "Per-Network Summary")
         }
 
         items(state.networks, key = { "net_${it.id}" }) { net ->
@@ -336,7 +329,7 @@ fun StatisticsScreen(
         }
 
         item {
-            Text("Top Apps in Selected Period", style = MaterialTheme.typography.titleMedium)
+            NetSectionHeader(title = "Top Apps in Period")
         }
 
         items(state.topApps, key = { "app_${it.app.id}" }) { appSummary ->

@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,14 +31,14 @@ import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +62,9 @@ import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.domain.util.FirewallPackages
 import com.netscope.watcher.ui.components.AppIconImage
 import com.netscope.watcher.ui.components.ConfidenceBadge
+import com.netscope.watcher.ui.components.NetHeroCard
+import com.netscope.watcher.ui.components.NetIconBadge
+import com.netscope.watcher.ui.components.NetSurfaceCard
 import com.netscope.watcher.ui.components.NetworkSelectorBar
 import com.netscope.watcher.ui.components.StatusPill
 import com.netscope.watcher.ui.components.TimeRangeBar
@@ -68,7 +72,6 @@ import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.screens.dashboard.EmptyInfoCard
 import com.netscope.watcher.ui.theme.AmberMobile
 import com.netscope.watcher.ui.theme.CrimsonAlert
-import com.netscope.watcher.ui.theme.CyanDownload
 import com.netscope.watcher.ui.theme.EmeraldUpload
 import com.netscope.watcher.ui.theme.IndigoWifi
 import com.netscope.watcher.ui.viewmodel.AppsViewModel
@@ -121,7 +124,7 @@ fun AppsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -130,10 +133,10 @@ fun AppsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Apps & Firewall", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Apps", style = MaterialTheme.typography.headlineLarge)
                     Text(
-                        "Inspect usage or tap the shield icon to disconnect an app from the internet.",
+                        "Usage & local VPN internet blocker",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -147,47 +150,42 @@ fun AppsScreen(
             }
         }
 
-        // Compact VPN Firewall Control Card
+        // Elevated VPN Firewall Hero Strip
         item {
             val isActive = state.isFirewallTunnelActive
-            val statusColor = when {
+            val accent = when {
                 isActive -> CrimsonAlert
                 state.vpnFirewallEnabled -> AmberMobile
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                else -> EmeraldUpload
             }
             val statusText = when {
-                isActive -> "Blocking ${state.blockedCount} app(s) on Wi-Fi & Mobile via local VPN"
+                isActive -> "Blocking ${state.blockedCount} app(s) on Wi-Fi & Mobile"
                 state.vpnFirewallEnabled && state.blockedCount == 0 ->
-                    "Armed • Tap any app's shield icon below to block it"
+                    "Ready • Tap an app's toggle to block it"
                 state.blockedCount > 0 ->
                     "Paused • ${state.blockedCount} app(s) selected"
-                else -> "Local on-device VPN blocks only selected apps"
+                else -> "Local on-device VPN • zero remote servers"
             }
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        width = 1.dp,
-                        color = if (isActive) CrimsonAlert.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline,
-                        shape = RoundedCornerShape(16.dp)
-                    )
+            NetHeroCard(
+                accentStart = accent,
+                accentEnd = MaterialTheme.colorScheme.surface,
+                cornerRadius = 20.dp
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shield,
-                        contentDescription = null,
-                        tint = statusColor,
-                        modifier = Modifier.size(22.dp)
+                    NetIconBadge(
+                        icon = Icons.Rounded.Shield,
+                        tint = accent,
+                        size = 38.dp,
+                        iconSize = 20.dp,
+                        cornerRadius = 12.dp
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (isActive) "VPN Firewall Active" else "VPN App Blocker",
@@ -232,8 +230,20 @@ fun AppsScreen(
                 value = state.searchQuery,
                 onValueChange = viewModel::updateSearch,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search any app to view or block...") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                placeholder = {
+                    Text(
+                        "Search any app to view or block...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
                 trailingIcon = {
                     if (state.searchQuery.isNotEmpty()) {
                         IconButton(
@@ -245,11 +255,18 @@ fun AppsScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                )
             )
         }
 
         item {
+            val chipShape = RoundedCornerShape(12.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -259,12 +276,24 @@ fun AppsScreen(
                 FilterChip(
                     selected = state.showBlockedOnly,
                     onClick = viewModel::toggleBlockedOnly,
+                    shape = chipShape,
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        selectedContainerColor = CrimsonAlert.copy(alpha = 0.16f),
+                        selectedLabelColor = CrimsonAlert,
+                        selectedLeadingIconColor = CrimsonAlert
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = state.showBlockedOnly,
+                        borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                        selectedBorderColor = CrimsonAlert.copy(alpha = 0.4f)
+                    ),
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Block,
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = if (state.showBlockedOnly) CrimsonAlert else MaterialTheme.colorScheme.onSurfaceVariant
+                            modifier = Modifier.size(15.dp)
                         )
                     },
                     label = {
@@ -273,21 +302,46 @@ fun AppsScreen(
                             style = MaterialTheme.typography.labelMedium
                         )
                     },
-                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp))
+                    modifier = Modifier.netScopeFocusRing(chipShape)
                 )
                 SortOrder.entries.forEach { sort ->
+                    val selected = state.sortOrder == sort
                     FilterChip(
-                        selected = state.sortOrder == sort,
+                        selected = selected,
                         onClick = { viewModel.selectSortOrder(sort) },
+                        shape = chipShape,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                            selectedLabelColor = MaterialTheme.colorScheme.primary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                        ),
                         label = { Text(sort.label, style = MaterialTheme.typography.labelMedium) },
-                        modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp))
+                        modifier = Modifier.netScopeFocusRing(chipShape)
                     )
                 }
                 FilterChip(
                     selected = state.includeSystemApps,
                     onClick = viewModel::toggleSystemApps,
+                    shape = chipShape,
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                        selectedLabelColor = MaterialTheme.colorScheme.primary
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = state.includeSystemApps,
+                        borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                    ),
                     label = { Text("System Apps", style = MaterialTheme.typography.labelMedium) },
-                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp))
+                    modifier = Modifier.netScopeFocusRing(chipShape)
                 )
             }
         }
@@ -297,7 +351,7 @@ fun AppsScreen(
                 EmptyInfoCard(
                     title = if (state.showBlockedOnly) "No blocked apps yet" else "No matching application usage",
                     body = if (state.showBlockedOnly) {
-                        "Turn off the Blocked filter and tap the shield icon next to any app to disconnect it from the internet."
+                        "Turn off the Blocked filter and tap the Wi-Fi button next to any app to disconnect it from the internet."
                     } else {
                         "No recorded traffic matches the current network filter, time window, and search query."
                     }
@@ -342,20 +396,18 @@ private fun AppUsageRowCard(
     val share = (item.totalBytes.toDouble() / maxBytes.coerceAtLeast(1L).toDouble())
         .toFloat()
         .coerceIn(0f, 1f)
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(16.dp),
+    NetSurfaceCard(
+        cornerRadius = 18.dp,
+        borderColor = if (isBlocked) CrimsonAlert.copy(alpha = 0.45f)
+        else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
         modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                width = 1.dp,
-                color = if (isBlocked) CrimsonAlert.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline,
-                shape = RoundedCornerShape(16.dp)
-            )
-            .netScopeFocusRing(RoundedCornerShape(16.dp))
+            .netScopeFocusRing(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppIconImage(
                     packageName = item.app.packageName,
@@ -363,8 +415,11 @@ private fun AppUsageRowCard(
                     size = 44.dp
                 )
                 Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
                             text = item.app.applicationName,
                             style = MaterialTheme.typography.titleSmall,
@@ -374,7 +429,7 @@ private fun AppUsageRowCard(
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         if (isBlocked) {
-                            StatusPill("BLOCKED", CrimsonAlert)
+                            StatusPill("Blocked", CrimsonAlert, showDot = true)
                         }
                     }
                     Text(
@@ -386,14 +441,27 @@ private fun AppUsageRowCard(
                     )
                 }
                 if (canBlock) {
-                    IconButton(
-                        onClick = onToggleBlock,
-                        modifier = Modifier.netScopeFocusRing(CircleShape)
+                    Spacer(Modifier.width(8.dp))
+                    val toggleTint = if (isBlocked) CrimsonAlert else EmeraldUpload
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(toggleTint.copy(alpha = 0.14f))
+                            .border(1.dp, toggleTint.copy(alpha = 0.28f), CircleShape)
+                            .netScopeFocusRing(CircleShape)
+                            .clickable(onClick = onToggleBlock),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (isBlocked) Icons.Rounded.Block else Icons.Rounded.Wifi,
-                            contentDescription = if (isBlocked) "Allow internet for ${item.app.applicationName}" else "Block internet for ${item.app.applicationName}",
-                            tint = if (isBlocked) CrimsonAlert else EmeraldUpload
+                            contentDescription = if (isBlocked) {
+                                "Allow internet for ${item.app.applicationName}"
+                            } else {
+                                "Block internet for ${item.app.applicationName}"
+                            },
+                            tint = toggleTint,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -419,7 +487,7 @@ private fun AppUsageRowCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ConfidenceBadge(item.primaryConfidence)
                     if (item.app.isSharedUid && item.app.sharedPackages.size > 1) {
-                        StatusPill("Shared UID (${item.app.sharedPackages.size})", AmberMobile)
+                        StatusPill("Shared (${item.app.sharedPackages.size})", AmberMobile)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

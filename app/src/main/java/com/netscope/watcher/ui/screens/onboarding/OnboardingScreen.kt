@@ -117,9 +117,9 @@ fun OnboardingScreen(
             )
 
             Text(
-                text = "NetScope is a monitor, not a firewall: it does not block apps' Wi-Fi or mobile data. See Settings for details.",
+                text = "NetScope tracks every Wi-Fi & SIM separately and includes an optional local VPN blocker to disconnect selected apps.",
                 style = MaterialTheme.typography.labelSmall,
-                color = AmberMobile
+                color = MaterialTheme.colorScheme.primary
             )
 
             PermissionSetupCard(
@@ -226,20 +226,26 @@ private fun PermissionSetupCard(
     buttonLabel: String,
     onAction: () -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth()
+    com.netscope.watcher.ui.components.NetSurfaceCard(
+        cornerRadius = 18.dp,
+        borderColor = if (granted) EmeraldUpload.copy(alpha = 0.35f)
+        else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(10.dp))
+                    com.netscope.watcher.ui.components.NetIconBadge(
+                        icon = icon,
+                        tint = if (granted) EmeraldUpload else MaterialTheme.colorScheme.primary,
+                        size = 36.dp,
+                        iconSize = 18.dp,
+                        cornerRadius = 11.dp
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 }
                 Icon(
@@ -256,8 +262,8 @@ private fun PermissionSetupCard(
             if (!granted) {
                 OutlinedButton(
                     onClick = onAction,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(10.dp))
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(12.dp))
                 ) {
                     Text(buttonLabel)
                 }

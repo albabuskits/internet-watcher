@@ -118,8 +118,8 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Reliable update notifications: upgraded update alerts to a high-importance channel (netscope_app_updates_v2) with an 'Update now' button, added periodic 30-minute checks inside the live monitor service so Doze never delays alerts, stopped suppressing updates when notification permission was denied, and added a manual 'Check for App Updates' button in Settings."
-            echo "- Includes all v1.11.0 features: on-device VPN app blocker (firewall), dynamic period totals on Network Detail screens, streamlined 4-tab UI, and modern adaptive shield icon."
+            echo "- Complete UI/UX redesign (Calm Precision Telemetry): eye-friendly obsidian-slate dark theme & crisp cool-paper light theme, tabular numerals so live speeds never jitter, soft layered cards & gradient hero readouts, sleek pill badges with live status dots, rounded capsule charts with Wi-Fi/Mobile percentage tags, cleaner grouped lists in Home/Network Detail/App Details/Settings, refined 4-tab navigation bar, and updated onboarding checklist."
+            echo "- Includes all v1.12.0 features: high-importance update notifications, VPN app blocker, dynamic network detail totals, per-SSID/SIM live notification bar, and modern adaptive icon. All existing database history is preserved untouched."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then

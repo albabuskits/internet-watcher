@@ -25,8 +25,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -65,11 +75,19 @@ import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.model.ThemeMode
 import com.netscope.watcher.domain.util.BackupNaming
 import com.netscope.watcher.domain.util.ByteFormatter
+import com.netscope.watcher.ui.components.NetActionRow
+import com.netscope.watcher.ui.components.NetHairlineDivider
+import com.netscope.watcher.ui.components.NetHeroCard
+import com.netscope.watcher.ui.components.NetIconBadge
+import com.netscope.watcher.ui.components.NetSectionHeader
+import com.netscope.watcher.ui.components.NetSurfaceCard
 import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.permissions.PermissionHelper
 import com.netscope.watcher.ui.theme.AmberMobile
 import com.netscope.watcher.ui.theme.CrimsonAlert
+import com.netscope.watcher.ui.theme.CyanDownload
 import com.netscope.watcher.ui.theme.EmeraldUpload
+import com.netscope.watcher.ui.theme.IndigoWifi
 import com.netscope.watcher.ui.viewmodel.BackupOperation
 import com.netscope.watcher.ui.viewmodel.SettingsSideEffect
 import com.netscope.watcher.ui.viewmodel.SettingsViewModel
@@ -176,53 +194,72 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Settings", style = MaterialTheme.typography.headlineSmall)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Settings", style = MaterialTheme.typography.headlineLarge)
                 Text(
-                    "Backups, appearance, data limits, and permissions.",
+                    "Appearance, firewall, limits & backups",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        // Theme & Monitoring Settings
+        // Appearance & Telemetry
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Appearance & Telemetry", style = MaterialTheme.typography.titleSmall)
+            NetSurfaceCard {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        NetIconBadge(
+                            icon = Icons.Rounded.Tune,
+                            tint = MaterialTheme.colorScheme.primary,
+                            size = 32.dp,
+                            iconSize = 17.dp,
+                            cornerRadius = 10.dp
+                        )
+                        Text(
+                            "Appearance & Telemetry",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    Text("Theme", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemeMode.entries.forEach { mode ->
                             FilterChip(
                                 selected = state.themeMode == mode,
                                 onClick = { viewModel.setThemeMode(mode) },
+                                shape = RoundedCornerShape(10.dp),
                                 label = { Text(mode.label) },
-                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp))
+                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(10.dp))
                             )
                         }
                     }
 
-                    Text("Speed Display Unit", style = MaterialTheme.typography.titleSmall)
+                    Text("Speed Unit", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SpeedUnit.entries.forEach { unit ->
                             FilterChip(
                                 selected = state.speedUnit == unit,
                                 onClick = { viewModel.setSpeedUnit(unit) },
+                                shape = RoundedCornerShape(10.dp),
                                 label = { Text(unit.label) },
-                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp))
+                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(10.dp))
                             )
                         }
                     }
+
+                    NetHairlineDivider()
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -230,9 +267,9 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Persistent Speed Notification", style = MaterialTheme.typography.bodyMedium)
+                            Text("Persistent Speed Notification", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Text(
-                                "Shows live UL/DL speed (Bits or Bytes) & active SSID / SIM usage in the top notification bar",
+                                "Live speed & active SSID / SIM usage in status bar",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -244,14 +281,15 @@ fun SettingsScreen(
                         )
                     }
 
-                    Text("Accounting Poll Cadence", style = MaterialTheme.typography.titleSmall)
+                    Text("Accounting Poll Cadence", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(15, 30, 60, 120).forEach { sec ->
                             FilterChip(
                                 selected = state.pollingIntervalSeconds == sec,
                                 onClick = { viewModel.setPollingInterval(sec) },
+                                shape = RoundedCornerShape(10.dp),
                                 label = { Text("${sec}s") },
-                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(8.dp))
+                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(10.dp))
                             )
                         }
                     }
@@ -261,38 +299,30 @@ fun SettingsScreen(
 
         // Data Limits & Alerts
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Data Limits & Alerts", style = MaterialTheme.typography.titleMedium)
-                Button(
-                    onClick = { showAddLimitDialog = true },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.netScopeFocusRing(RoundedCornerShape(10.dp))
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Add Limit")
+            NetSectionHeader(
+                title = "Data Limits",
+                trailing = {
+                    Button(
+                        onClick = { showAddLimitDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.netScopeFocusRing(RoundedCornerShape(12.dp))
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
+                        Text("Add")
+                    }
                 }
-            }
+            )
         }
 
         if (state.limits.isEmpty()) {
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
-                ) {
+                NetSurfaceCard(cornerRadius = 18.dp) {
                     Text(
-                        text = "No limits configured. Add monthly limits per SSID (e.g. FFRA2 = 20 GB), Mobile Data, or per App (e.g. YouTube on FFRA2 = 5 GB).",
+                        text = "No limits configured yet. Add monthly alerts per SSID, Mobile Data, or per App.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(14.dp)
+                        modifier = Modifier.padding(16.dp)
                     )
                 }
             }
@@ -304,13 +334,7 @@ fun SettingsScreen(
                     ratio >= (limit.warningPercentage / 100f) -> AmberMobile
                     else -> EmeraldUpload
                 }
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
-                ) {
+                NetSurfaceCard(cornerRadius = 18.dp) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -342,6 +366,7 @@ fun SettingsScreen(
                         LinearProgressIndicator(
                             progress = { ratio },
                             color = barColor,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.fillMaxWidth().height(6.dp)
                         )
                     }
@@ -349,192 +374,10 @@ fun SettingsScreen(
             }
         }
 
-        // Backup & restore
+        // VPN Firewall Hero Card
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Backup & restore", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Save a full copy of your NetScope data (networks, sessions, per-app usage history, and limits). Everything stays on your device.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (backupOperation != null) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        Text(
-                            if (backupOperation == BackupOperation.RESTORING) {
-                                "Restoring your backup. Keep NetScope open."
-                            } else {
-                                "Creating your backup. Keep NetScope open."
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Button(
-                        enabled = backupOperation == null,
-                        onClick = {
-                            backupLauncher.launch(
-                                BackupNaming.suggestedBackupFileName(System.currentTimeMillis())
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .netScopeFocusRing(RoundedCornerShape(20.dp))
-                    ) {
-                        Text("Save backup to phone storage")
-                    }
-                    Text(
-                        "Tip: save it in Downloads or Documents so you can find it later.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedButton(
-                        enabled = backupOperation == null,
-                        onClick = { restoreLauncher.launch(arrayOf("application/octet-stream", "application/x-sqlite3", "*/*")) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .netScopeFocusRing(RoundedCornerShape(20.dp))
-                    ) {
-                        Text("Restore from backup file")
-                    }
-                    Text(
-                        "Restoring replaces the data on this device with the selected backup and then restarts NetScope. Use a .db file created by NetScope.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    TextButton(
-                        enabled = backupOperation == null,
-                        onClick = viewModel::createBackup,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .netScopeFocusRing(RoundedCornerShape(20.dp))
-                    ) {
-                        Text("Share backup instead", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-
-        // Export
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Export reports (CSV)", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "CSV files are for spreadsheets; they are not backups and cannot be restored.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedButton(
-                        onClick = viewModel::exportAppsCsv,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .netScopeFocusRing(RoundedCornerShape(20.dp))
-                    ) {
-                        Text("Export app usage (CSV)")
-                    }
-                    OutlinedButton(
-                        onClick = viewModel::exportNetworksCsv,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .netScopeFocusRing(RoundedCornerShape(20.dp))
-                    ) {
-                        Text("Export network usage (CSV)")
-                    }
-                    OutlinedButton(
-                        onClick = viewModel::exportSessionsCsv,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .netScopeFocusRing(RoundedCornerShape(20.dp))
-                    ) {
-                        Text("Export sessions (CSV)")
-                    }
-                }
-            }
-        }
-
-        // Permissions & Feasibility
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Permissions & System Access", style = MaterialTheme.typography.titleSmall)
-                    OutlinedButton(
-                        onClick = onOpenOnboarding,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .netScopeFocusRing(RoundedCornerShape(20.dp))
-                    ) {
-                        Text("Review Permission Onboarding Checklist")
-                    }
-                    OutlinedButton(
-                        onClick = { context.startActivity(PermissionHelper.usageAccessSettingsIntent(context)) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .netScopeFocusRing(RoundedCornerShape(20.dp))
-                    ) {
-                        Text("Open Android Usage Access Settings")
-                    }
-                    OutlinedButton(
-                        onClick = { context.startActivity(PermissionHelper.appSettingsIntent(context)) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .netScopeFocusRing(RoundedCornerShape(20.dp))
-                    ) {
-                        Text("Open App Location Settings (Background SSID)")
-                    }
-                    OutlinedButton(
-                        onClick = { context.startActivity(PermissionHelper.batteryOptimizationIntent(context)) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .netScopeFocusRing(RoundedCornerShape(20.dp))
-                    ) {
-                        Text("Allow Unrestricted Battery Usage")
-                    }
-                    OutlinedButton(
-                        onClick = viewModel::checkForUpdatesNow,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .netScopeFocusRing(RoundedCornerShape(20.dp))
-                    ) {
-                        Text("Check for App Updates (v${com.netscope.watcher.BuildConfig.VERSION_NAME.substringBefore("-debug")})")
-                    }
-                }
-            }
-        }
-
-        // VPN Firewall & Statistics shortcut
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        width = 1.dp,
-                        color = if (state.isFirewallTunnelActive) CrimsonAlert.copy(alpha = 0.45f)
-                        else MaterialTheme.colorScheme.outline,
-                        shape = RoundedCornerShape(16.dp)
-                    )
-            ) {
+            val accent = if (state.isFirewallTunnelActive) CrimsonAlert else EmeraldUpload
+            NetHeroCard(accentStart = accent, accentEnd = MaterialTheme.colorScheme.surface, cornerRadius = 20.dp) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -542,20 +385,13 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = if (state.isFirewallTunnelActive) CrimsonAlert else EmeraldUpload
-                            )
-                            Spacer(Modifier.width(10.dp))
+                            NetIconBadge(icon = Icons.Rounded.Shield, tint = accent, size = 36.dp, iconSize = 19.dp, cornerRadius = 11.dp)
+                            Spacer(Modifier.width(12.dp))
                             Column {
-                                Text("VPN App Blocker (Firewall)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("VPN App Blocker", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    text = if (state.isFirewallTunnelActive) {
-                                        "Active • ${state.blockedCount} app(s) blocked"
-                                    } else {
-                                        "${state.blockedCount} app(s) selected"
-                                    },
+                                    text = if (state.isFirewallTunnelActive) "Active • ${state.blockedCount} app(s) blocked"
+                                    else "${state.blockedCount} app(s) selected",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -576,7 +412,7 @@ fun SettingsScreen(
                         )
                     }
                     Text(
-                        "Uses a local on-device VPN tunnel that only routes blocked apps into a blackhole. Unblocked apps bypass the VPN completely at full speed, and no data leaves your device to any VPN server.",
+                        "Local on-device blackhole VPN. Unblocked apps bypass it at full speed and no data leaves your phone to any VPN server.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -586,16 +422,15 @@ fun SettingsScreen(
                     ) {
                         OutlinedButton(
                             onClick = onOpenAppsTab,
-                            modifier = Modifier
-                                .weight(1f)
-                                .netScopeFocusRing(RoundedCornerShape(20.dp))
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).netScopeFocusRing(RoundedCornerShape(12.dp))
                         ) {
                             Text("Manage Apps")
                         }
                         if (state.blockedCount > 0) {
                             TextButton(
                                 onClick = viewModel::clearBlockedApps,
-                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp))
+                                modifier = Modifier.netScopeFocusRing(RoundedCornerShape(12.dp))
                             ) {
                                 Text("Unblock All", color = CrimsonAlert)
                             }
@@ -605,45 +440,142 @@ fun SettingsScreen(
             }
         }
 
-        // Full Statistics & Reports shortcut (kept accessible without cluttering bottom nav)
+        // Full Statistics & Reports shortcut
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(
-                            imageVector = Icons.Rounded.BarChart,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("Full Statistics & Charts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Compare usage by day, network, or app with custom date ranges",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    TextButton(
-                        onClick = onOpenStats,
-                        modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp))
+            NetSurfaceCard(cornerRadius = 18.dp) {
+                NetActionRow(
+                    icon = Icons.Rounded.BarChart,
+                    iconTint = IndigoWifi,
+                    title = "Full Statistics & Charts",
+                    subtitle = "Compare usage by day, network, or app with custom ranges",
+                    onClick = onOpenStats
+                )
+            }
+        }
+
+        // Backup & Restore (grouped list)
+        item { NetSectionHeader(title = "Backup & Restore") }
+        item {
+            NetSurfaceCard(cornerRadius = 18.dp) {
+                if (backupOperation != null) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("Open")
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(
+                            if (backupOperation == BackupOperation.RESTORING) "Restoring backup — keep NetScope open."
+                            else "Creating backup — keep NetScope open.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
+                    NetHairlineDivider()
                 }
+                NetActionRow(
+                    icon = Icons.Rounded.Save,
+                    iconTint = CyanDownload,
+                    title = "Save backup to storage",
+                    subtitle = "Full copy of networks, sessions, history & limits",
+                    enabled = backupOperation == null,
+                    onClick = {
+                        backupLauncher.launch(BackupNaming.suggestedBackupFileName(System.currentTimeMillis()))
+                    }
+                )
+                NetHairlineDivider(startIndent = 60.dp)
+                NetActionRow(
+                    icon = Icons.Rounded.Restore,
+                    iconTint = AmberMobile,
+                    title = "Restore from backup file",
+                    subtitle = "Loads a .db file and restarts NetScope",
+                    enabled = backupOperation == null,
+                    onClick = { restoreLauncher.launch(arrayOf("application/octet-stream", "application/x-sqlite3", "*/*")) }
+                )
+                NetHairlineDivider(startIndent = 60.dp)
+                NetActionRow(
+                    icon = Icons.Rounded.Share,
+                    iconTint = EmeraldUpload,
+                    title = "Share backup file",
+                    subtitle = "Send your database backup to another app",
+                    enabled = backupOperation == null,
+                    onClick = viewModel::createBackup
+                )
+            }
+        }
+
+        // Export CSV (grouped list)
+        item { NetSectionHeader(title = "Export CSV") }
+        item {
+            NetSurfaceCard(cornerRadius = 18.dp) {
+                NetActionRow(
+                    icon = Icons.Rounded.Description,
+                    iconTint = CyanDownload,
+                    title = "App usage report",
+                    subtitle = "Spreadsheet export (not restorable)",
+                    onClick = viewModel::exportAppsCsv
+                )
+                NetHairlineDivider(startIndent = 60.dp)
+                NetActionRow(
+                    icon = Icons.Rounded.Description,
+                    iconTint = IndigoWifi,
+                    title = "Network usage report",
+                    subtitle = "Per-SSID & mobile totals CSV",
+                    onClick = viewModel::exportNetworksCsv
+                )
+                NetHairlineDivider(startIndent = 60.dp)
+                NetActionRow(
+                    icon = Icons.Rounded.Description,
+                    iconTint = EmeraldUpload,
+                    title = "Sessions log report",
+                    subtitle = "Connection start/end history CSV",
+                    onClick = viewModel::exportSessionsCsv
+                )
+            }
+        }
+
+        // Permissions & Updates (grouped list)
+        item { NetSectionHeader(title = "System & Updates") }
+        item {
+            NetSurfaceCard(cornerRadius = 18.dp) {
+                NetActionRow(
+                    icon = Icons.Rounded.Checklist,
+                    iconTint = EmeraldUpload,
+                    title = "Permission checklist",
+                    subtitle = "Review onboarding & SSID access setup",
+                    onClick = onOpenOnboarding
+                )
+                NetHairlineDivider(startIndent = 60.dp)
+                NetActionRow(
+                    icon = Icons.Rounded.DataUsage,
+                    iconTint = CyanDownload,
+                    title = "Usage Access settings",
+                    subtitle = "Required for per-app byte counters",
+                    onClick = { context.startActivity(PermissionHelper.usageAccessSettingsIntent(context)) }
+                )
+                NetHairlineDivider(startIndent = 60.dp)
+                NetActionRow(
+                    icon = Icons.Rounded.LocationOn,
+                    iconTint = IndigoWifi,
+                    title = "App Location settings",
+                    subtitle = "Needed for background Wi-Fi SSID names",
+                    onClick = { context.startActivity(PermissionHelper.appSettingsIntent(context)) }
+                )
+                NetHairlineDivider(startIndent = 60.dp)
+                NetActionRow(
+                    icon = Icons.Rounded.BatteryChargingFull,
+                    iconTint = AmberMobile,
+                    title = "Unrestricted battery",
+                    subtitle = "Prevents background monitor from closing",
+                    onClick = { context.startActivity(PermissionHelper.batteryOptimizationIntent(context)) }
+                )
+                NetHairlineDivider(startIndent = 60.dp)
+                NetActionRow(
+                    icon = Icons.Rounded.SystemUpdate,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    title = "Check for updates",
+                    subtitle = "Installed: v${com.netscope.watcher.BuildConfig.VERSION_NAME.substringBefore("-debug")}",
+                    onClick = viewModel::checkForUpdatesNow
+                )
             }
         }
     }

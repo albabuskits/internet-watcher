@@ -102,13 +102,13 @@ fun TrafficTimelineVicoChart(
                     columnProvider = ColumnCartesianLayer.ColumnProvider.series(
                         rememberLineComponent(
                             fill = fill(CyanDownload),
-                            thickness = 8.dp,
-                            shape = RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp).toVicoShape()
+                            thickness = 9.dp,
+                            shape = RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp).toVicoShape()
                         ),
                         rememberLineComponent(
                             fill = fill(EmeraldUpload),
-                            thickness = 8.dp,
-                            shape = RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp).toVicoShape()
+                            thickness = 9.dp,
+                            shape = RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp).toVicoShape()
                         )
                     )
                 ),
@@ -217,8 +217,11 @@ fun ProportionalSplitBar(
     rightColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val total = (leftBytes + rightBytes).coerceAtLeast(1L)
+    val sum = leftBytes + rightBytes
+    val total = sum.coerceAtLeast(1L)
     val leftRatio = (leftBytes.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f)
+    val leftPct = if (sum > 0L) ((leftBytes * 100.0) / total.toDouble()).toInt() else 0
+    val rightPct = if (sum > 0L) 100 - leftPct else 0
 
     Column(modifier = modifier.fillMaxWidth()) {
         Canvas(
@@ -226,22 +229,24 @@ fun ProportionalSplitBar(
                 .fillMaxWidth()
                 .height(10.dp)
                 .clip(RoundedCornerShape(5.dp))
-                .background(rightColor.copy(alpha = 0.25f))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
-            drawRoundRect(
-                color = rightColor,
-                size = size,
-                cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
-            )
-            if (leftBytes + rightBytes > 0L && leftRatio > 0f) {
+            if (sum > 0L) {
                 drawRoundRect(
-                    color = leftColor,
-                    size = Size(size.width * leftRatio, size.height),
+                    color = rightColor,
+                    size = size,
                     cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
                 )
+                if (leftRatio > 0f) {
+                    drawRoundRect(
+                        color = leftColor,
+                        size = Size(size.width * leftRatio, size.height),
+                        cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -251,18 +256,34 @@ fun ProportionalSplitBar(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = "$leftLabel: ${ByteFormatter.formatBytes(leftBytes)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
+                if (sum > 0L) {
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "$leftPct%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(rightColor))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = "$rightLabel: ${ByteFormatter.formatBytes(rightBytes)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
+                if (sum > 0L) {
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "$rightPct%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

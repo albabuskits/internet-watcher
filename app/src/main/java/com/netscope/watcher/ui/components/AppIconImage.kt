@@ -6,6 +6,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,27 +57,30 @@ fun AppIconImage(
     }
 
     val bmp = bitmapState
+    val iconShape = RoundedCornerShape(12.dp)
     if (bmp != null) {
         Image(
             bitmap = bmp,
             contentDescription = contentDescription,
             modifier = modifier
                 .size(size)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(iconShape)
+                .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), iconShape)
         )
     } else {
         Box(
             modifier = modifier
                 .size(size)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .clip(iconShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), iconShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.Android,
                 contentDescription = contentDescription,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(size * 0.6f)
+                modifier = Modifier.size(size * 0.56f)
             )
         }
     }

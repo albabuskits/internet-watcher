@@ -177,14 +177,14 @@ private fun BarColumn(
                     modifier = Modifier
                         .width(BarWidth)
                         .height(barHeight)
-                        .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                        .alpha(if (dimmed) 0.45f else 1f)
+                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
+                        .alpha(if (dimmed) 0.4f else 1f)
                         .then(
                             if (selected) {
                                 Modifier.border(
-                                    width = 1.dp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                                    shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
+                                    width = 1.5.dp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                                    shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp)
                                 )
                             } else {
                                 Modifier
