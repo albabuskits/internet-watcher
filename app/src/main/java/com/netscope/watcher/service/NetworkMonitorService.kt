@@ -17,6 +17,7 @@ import com.netscope.watcher.engine.collector.ActiveNetworkProbe
 import com.netscope.watcher.engine.reconciler.AccountingEngine
 import com.netscope.watcher.engine.reconciler.LiveMonitorCoordinator
 import com.netscope.watcher.notification.NetScopeNotificationManager
+import com.netscope.watcher.worker.AppUpdateChecker
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -40,10 +41,12 @@ class NetworkMonitorService : Service() {
     @Inject lateinit var liveCoordinator: LiveMonitorCoordinator
     @Inject lateinit var notificationManager: NetScopeNotificationManager
     @Inject lateinit var preferencesRepository: PreferencesRepository
+    @Inject lateinit var appUpdateChecker: AppUpdateChecker
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var monitorJob: Job? = null
     private var transitionJob: Job? = null
+    private var updateCheckJob: Job? = null
 
     companion object {
         const val ACTION_START = "com.netscope.watcher.action.START_MONITOR"
@@ -269,12 +272,30 @@ class NetworkMonitorService : Service() {
                 delay(1_000L)
             }
         }
+
+        // Periodic update check inside the live foreground service so Doze-deferred
+        // WorkManager jobs never delay update notifications in the status bar.
+        if (updateCheckJob?.isActive != true) {
+            updateCheckJob = serviceScope.launch {
+                while (isActive) {
+                    try {
+                        appUpdateChecker.checkForUpdate(force = false, repostIfNotActive = false)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Service update check skipped", e)
+                    }
+                    delay(AppUpdateChecker.UPDATE_CHECK_INTERVAL_MS)
+                }
+            }
+        }
     }
 
     override fun onDestroy() {
         liveCoordinator.setServiceRunning(false)
         monitorJob?.cancel()
         transitionJob?.cancel()
+        updateCheckJob?.cancel()
         runCatching { networkProbe.stopObserving() }
             .onFailure { Log.e(TAG, "Failed to stop network callbacks", it) }
         serviceScope.cancel()

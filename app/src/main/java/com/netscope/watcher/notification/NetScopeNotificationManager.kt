@@ -32,7 +32,8 @@ class NetScopeNotificationManager @Inject constructor(
     companion object {
         const val CHANNEL_LIVE_MONITOR = "netscope_live_monitor"
         const val CHANNEL_DATA_ALERTS = "netscope_data_alerts"
-        const val CHANNEL_APP_UPDATES = "netscope_app_updates"
+        private const val LEGACY_CHANNEL_APP_UPDATES = "netscope_app_updates"
+        const val CHANNEL_APP_UPDATES = "netscope_app_updates_v2"
         const val CHANNEL_FIREWALL = "netscope_firewall"
         const val LIVE_NOTIFICATION_ID = 1001
         const val FIREWALL_NOTIFICATION_ID = 1002
@@ -64,9 +65,12 @@ class NetScopeNotificationManager @Inject constructor(
         val updatesChannel = NotificationChannel(
             CHANNEL_APP_UPDATES,
             context.getString(R.string.notification_channel_updates_name),
-            NotificationManager.IMPORTANCE_DEFAULT
+            NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = context.getString(R.string.notification_channel_updates_desc)
+            enableVibration(true)
+            setShowBadge(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
         val firewallChannel = NotificationChannel(
@@ -78,6 +82,7 @@ class NetScopeNotificationManager @Inject constructor(
             setShowBadge(false)
         }
 
+        runCatching { systemManager.deleteNotificationChannel(LEGACY_CHANNEL_APP_UPDATES) }
         systemManager.createNotificationChannel(liveChannel)
         systemManager.createNotificationChannel(alertsChannel)
         systemManager.createNotificationChannel(updatesChannel)
@@ -202,19 +207,30 @@ class NetScopeNotificationManager @Inject constructor(
         NotificationManagerCompat.from(context).notify(2000 + limitId.toInt(), notification)
     }
 
-    fun notifyUpdateAvailable(
-        versionName: String,
-        apkSizeBytes: Long? = null,
-        notes: String = ""
-    ) {
+    fun canPostUpdateNotification(): Boolean {
         ensureChannels()
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return
+            if (!granted) return false
         }
+        val channel = systemManager.getNotificationChannel(CHANNEL_APP_UPDATES)
+        return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    fun isUpdateNotificationActive(): Boolean = runCatching {
+        systemManager.activeNotifications.any { it.id == UPDATE_NOTIFICATION_ID }
+    }.getOrDefault(false)
+
+    fun notifyUpdateAvailable(
+        versionName: String,
+        apkSizeBytes: Long? = null,
+        notes: String = ""
+    ): Boolean {
+        if (!canPostUpdateNotification()) return false
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -230,20 +246,27 @@ class NetScopeNotificationManager @Inject constructor(
         val sizeSuffix = apkSizeBytes?.takeIf { it > 0L }
             ?.let { " (${ByteFormatter.formatBytes(it)})" }
             .orEmpty()
-        val summary = "A new version is ready$sizeSuffix. Tap to view & install."
+        val summary = "New version ready$sizeSuffix. Tap to view & install."
         val expanded = if (notes.isNotBlank()) "$summary\n\n$notes" else summary
 
         val notification = NotificationCompat.Builder(context, CHANNEL_APP_UPDATES)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("NetScope $versionName available")
+            .setContentTitle("NetScope v$versionName available")
             .setContentText(summary)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expanded))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setShowWhen(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
+            .addAction(0, "Update now", pendingIntent)
             .build()
 
-        NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, notification)
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, notification)
+            true
+        }.getOrDefault(false)
     }
 
     fun buildFirewallNotification(blockedCount: Int): Notification {

@@ -509,6 +509,14 @@ fun SettingsScreen(
                     ) {
                         Text("Allow Unrestricted Battery Usage")
                     }
+                    OutlinedButton(
+                        onClick = viewModel::checkForUpdatesNow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .netScopeFocusRing(RoundedCornerShape(20.dp))
+                    ) {
+                        Text("Check for App Updates (v${com.netscope.watcher.BuildConfig.VERSION_NAME.substringBefore("-debug")})")
+                    }
                 }
             }
         }

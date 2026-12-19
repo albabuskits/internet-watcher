@@ -9,6 +9,7 @@ import android.os.Process
 import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.netscope.watcher.BuildConfig
 import com.netscope.watcher.data.backup.RestoreRecoveryRequiredException
 import com.netscope.watcher.data.repository.RepositoryMappers.toDomain
 import com.netscope.watcher.data.db.dao.AppDao
@@ -30,6 +31,7 @@ import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.domain.util.FirewallPackages
 import com.netscope.watcher.service.NetScopeFirewallVpnService
 import com.netscope.watcher.service.NetworkMonitorService
+import com.netscope.watcher.worker.AppUpdateChecker
 import com.netscope.watcher.ui.permissions.PermissionHelper
 import com.netscope.watcher.util.launchSafely
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -84,7 +86,8 @@ class SettingsViewModel @Inject constructor(
     private val networkRepository: NetworkRepository,
     private val backupRepository: BackupRepository,
     private val diagnosticRepository: DiagnosticRepository,
-    private val appDao: AppDao
+    private val appDao: AppDao,
+    private val appUpdateChecker: AppUpdateChecker
 ) : ViewModel() {
 
     private val appsFlow = MutableStateFlow<List<AppRecord>>(emptyList())
@@ -196,6 +199,25 @@ class SettingsViewModel @Inject constructor(
             preferencesRepository.clearBlockedApps()
             NetScopeFirewallVpnService.sync(context)
             _sideEffects.emit(SettingsSideEffect.Message("Unblocked all apps"))
+        }
+    }
+
+    fun checkForUpdatesNow() {
+        viewModelScope.launchSafely(Dispatchers.IO) {
+            val installed = BuildConfig.VERSION_NAME.substringBefore("-debug")
+            val result = appUpdateChecker.checkForUpdate(
+                force = true,
+                repostIfNotActive = true,
+                installedVersion = installed
+            )
+            val message = when {
+                result == null -> "Could not reach GitHub Releases. Check your internet connection."
+                result.updateInfo == null -> "You're up to date (v$installed)."
+                result.notificationsBlocked -> "Update v${result.updateInfo.versionName} available — enable Notifications to receive alerts."
+                result.notificationPosted -> "Update v${result.updateInfo.versionName} found — alert sent to notification bar."
+                else -> "Update v${result.updateInfo.versionName} is already available."
+            }
+            _sideEffects.emit(SettingsSideEffect.Message(message))
         }
     }
 

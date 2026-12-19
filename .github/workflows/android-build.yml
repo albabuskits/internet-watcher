@@ -118,10 +118,8 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- On-device VPN app blocker (firewall): disconnect selected apps from Wi-Fi and Mobile data using a local blackhole VPN. Unblocked apps bypass the VPN at full speed with zero remote servers. Toggle per app from Apps or App Details, or manage from Settings."
-            echo "- Dynamic period totals on Network Detail screens: tapping an SSID/SIM and switching between Today, Yesterday, Last 7/30 Days, This/Previous Month, or Custom now updates the top totals card (Total, Download, Upload) with All-time shown underneath."
-            echo "- Streamlined 4-tab navigation: Home (merged live speed, controls & sparkline), Apps (with firewall toggles & Blocked filter), Networks, and Settings (with Full Statistics shortcut). All existing Room database history is preserved untouched across updates."
-            echo "- Modern adaptive launcher icon (with Android 13+ themed monochrome layer): gradient shield, radar/Wi-Fi waves, and bidirectional telemetry arrows."
+            echo "- Reliable update notifications: upgraded update alerts to a high-importance channel (netscope_app_updates_v2) with an 'Update now' button, added periodic 30-minute checks inside the live monitor service so Doze never delays alerts, stopped suppressing updates when notification permission was denied, and added a manual 'Check for App Updates' button in Settings."
+            echo "- Includes all v1.11.0 features: on-device VPN app blocker (firewall), dynamic period totals on Network Detail screens, streamlined 4-tab UI, and modern adaptive shield icon."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then

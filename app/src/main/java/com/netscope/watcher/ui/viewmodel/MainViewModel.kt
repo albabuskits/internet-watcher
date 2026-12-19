@@ -17,6 +17,7 @@ import com.netscope.watcher.engine.reconciler.AccountingEngine
 import com.netscope.watcher.engine.reconciler.LiveMonitorCoordinator
 import com.netscope.watcher.notification.NetScopeNotificationManager
 import com.netscope.watcher.util.launchSafely
+import com.netscope.watcher.worker.AppUpdateChecker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -26,7 +27,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import javax.inject.Inject
@@ -56,13 +56,13 @@ class MainViewModel @Inject constructor(
     private val networkProbe: ActiveNetworkProbe,
     private val liveMonitorCoordinator: LiveMonitorCoordinator,
     private val updateRepository: UpdateRepository,
-    private val notificationManager: NetScopeNotificationManager
+    private val notificationManager: NetScopeNotificationManager,
+    private val appUpdateChecker: AppUpdateChecker
 ) : ViewModel() {
 
     private val _updateState = MutableStateFlow(UpdateUiState())
     val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
 
-    private var lastUpdateCheckMillis = 0L
     private var isCheckingUpdates = false
     private var dismissedVersion: String? = null
     private var cachedLatestUpdate: UpdateInfo? = null
@@ -131,40 +131,22 @@ class MainViewModel @Inject constructor(
 
     /** Cheap GitHub Releases check, throttled so resumes do not hammer the API. */
     fun checkForUpdates(force: Boolean = false) {
-        val now = System.currentTimeMillis()
-        if (!force && now - lastUpdateCheckMillis < UPDATE_CHECK_INTERVAL_MS) return
         if (isCheckingUpdates) return
         isCheckingUpdates = true
         viewModelScope.launchSafely {
-            // Only successful lookups count towards the throttle, so an offline
-            // launch retries as soon as the app is resumed with connectivity.
-            val latest = try {
-                updateRepository.fetchLatestRelease()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
+            try {
+                val result = appUpdateChecker.checkForUpdate(
+                    force = force,
+                    repostIfNotActive = true,
+                    installedVersion = currentVersionName()
+                ) ?: return@launchSafely
+                val latest = result.updateInfo ?: return@launchSafely
+                cachedLatestUpdate = latest
+                if (latest.versionName == dismissedVersion) return@launchSafely
+                _updateState.update { it.copy(available = latest, error = null) }
+            } finally {
+                isCheckingUpdates = false
             }
-            isCheckingUpdates = false
-            if (latest == null) return@launchSafely
-            val checkedAt = System.currentTimeMillis()
-            lastUpdateCheckMillis = checkedAt
-            runCatching { preferencesRepository.setLastUpdateCheckMillis(checkedAt) }
-            if (!VersionComparator.isNewer(latest.versionName, currentVersionName())) return@launchSafely
-
-            cachedLatestUpdate = latest
-            val lastNotified = runCatching { preferencesRepository.lastNotifiedUpdateVersion.first() }.getOrNull()
-            if (lastNotified != latest.versionName) {
-                notificationManager.notifyUpdateAvailable(
-                    versionName = latest.versionName,
-                    apkSizeBytes = latest.apkSizeBytes,
-                    notes = latest.notes
-                )
-                runCatching { preferencesRepository.setLastNotifiedUpdateVersion(latest.versionName) }
-            }
-
-            if (latest.versionName == dismissedVersion) return@launchSafely
-            _updateState.update { it.copy(available = latest, error = null) }
         }
     }
 
@@ -227,8 +209,4 @@ class MainViewModel @Inject constructor(
     }
 
     private fun currentVersionName(): String = BuildConfig.VERSION_NAME.substringBefore("-debug")
-
-    private companion object {
-        const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
-    }
 }
