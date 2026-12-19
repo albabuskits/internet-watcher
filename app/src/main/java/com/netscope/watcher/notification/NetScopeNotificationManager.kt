@@ -78,7 +78,10 @@ class NetScopeNotificationManager @Inject constructor(
         speedUnit: SpeedUnit = SpeedUnit.BYTES,
         todayWifiBytes: Long = 0L,
         todayMobileBytes: Long = 0L,
-        sessionBytes: Long = 0L
+        sessionBytes: Long = 0L,
+        activeNetworkTodayBytes: Long = 0L,
+        activeNetworkTotalBytes: Long = 0L,
+        isConnected: Boolean = true
     ): Notification {
         ensureChannels()
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -105,14 +108,30 @@ class NetScopeNotificationManager @Inject constructor(
         val ul = ByteFormatter.formatSpeed(uploadBps, speedUnit)
         val wifiToday = ByteFormatter.formatBytes(todayWifiBytes)
         val mobileToday = ByteFormatter.formatBytes(todayMobileBytes)
-        val totalToday = ByteFormatter.formatBytes(todayWifiBytes + todayMobileBytes)
         val sessionFmt = ByteFormatter.formatBytes(sessionBytes)
+        val activeTodayFmt = ByteFormatter.formatBytes(activeNetworkTodayBytes)
+        val activeTotalFmt = ByteFormatter.formatBytes(activeNetworkTotalBytes)
 
-        val compactText = "↓ $dl  ↑ $ul  •  Wi-Fi $wifiToday | Mob $mobileToday"
+        val compactNetworkLabel = if (networkName.length > 16) {
+            networkName.take(15) + "…"
+        } else {
+            networkName
+        }
+
+        val compactText = if (isConnected) {
+            "↓ $dl  ↑ $ul  •  $compactNetworkLabel: $activeTodayFmt"
+        } else {
+            "↓ $dl  ↑ $ul  •  Wi-Fi $wifiToday | Mob $mobileToday"
+        }
         val expandedText = buildString {
             appendLine("Speed (${speedUnit.shortLabel}): ↓ $dl   ↑ $ul")
-            appendLine("Today Wi-Fi: $wifiToday   •   Mobile: $mobileToday")
-            append("Total Today: $totalToday   •   Session: $sessionFmt")
+            if (isConnected) {
+                appendLine("$networkName — Today: $activeTodayFmt   •   All-time: $activeTotalFmt")
+                appendLine("Session: $sessionFmt")
+            } else {
+                appendLine("No active network")
+            }
+            append("All Today — Wi-Fi: $wifiToday   •   Mobile: $mobileToday")
         }
         val toggleLabel = if (speedUnit == SpeedUnit.BYTES) "Switch to Bits/s" else "Switch to Bytes/s"
 

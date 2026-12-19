@@ -304,6 +304,81 @@ interface TrafficDao {
     )
     suspend fun sumTotalByTransport(networkType: String, startTime: Long, endTime: Long): Long
 
+    @Query(
+        """
+        SELECT COALESCE(SUM(ts.receivedBytes + ts.transmittedBytes), 0)
+        FROM traffic_snapshots ts
+        INNER JOIN networks n ON n.id = ts.networkId
+        WHERE n.networkType = :networkType
+        """
+    )
+    suspend fun sumAllTimeBytesForTransport(networkType: String): Long
+
+    @Query(
+        """
+        SELECT COALESCE(SUM(ts.receivedBytes + ts.transmittedBytes), 0)
+        FROM traffic_snapshots ts
+        INNER JOIN networks n ON n.id = ts.networkId
+        WHERE n.networkType = 'WIFI'
+          AND n.rawSsid = :rawSsid
+          AND ts.timestamp BETWEEN :startTime AND :endTime
+        """
+    )
+    suspend fun sumBytesForWifiSsidInRange(rawSsid: String, startTime: Long, endTime: Long): Long
+
+    @Query(
+        """
+        SELECT COALESCE(SUM(ts.receivedBytes + ts.transmittedBytes), 0)
+        FROM traffic_snapshots ts
+        INNER JOIN networks n ON n.id = ts.networkId
+        WHERE n.networkType = 'WIFI'
+          AND n.rawSsid = :rawSsid
+        """
+    )
+    suspend fun sumAllTimeBytesForWifiSsid(rawSsid: String): Long
+
+    @Query(
+        """
+        SELECT COALESCE(SUM(ts.receivedBytes + ts.transmittedBytes), 0)
+        FROM traffic_snapshots ts
+        INNER JOIN networks n ON n.id = ts.networkId
+        WHERE n.networkType = 'MOBILE'
+          AND n.simSlotIndex = :simSlotIndex
+          AND ts.timestamp BETWEEN :startTime AND :endTime
+        """
+    )
+    suspend fun sumBytesForMobileSimInRange(simSlotIndex: Int, startTime: Long, endTime: Long): Long
+
+    @Query(
+        """
+        SELECT COALESCE(SUM(ts.receivedBytes + ts.transmittedBytes), 0)
+        FROM traffic_snapshots ts
+        INNER JOIN networks n ON n.id = ts.networkId
+        WHERE n.networkType = 'MOBILE'
+          AND n.simSlotIndex = :simSlotIndex
+        """
+    )
+    suspend fun sumAllTimeBytesForMobileSim(simSlotIndex: Int): Long
+
+    @Query(
+        """
+        SELECT COALESCE(SUM(ts.receivedBytes + ts.transmittedBytes), 0)
+        FROM traffic_snapshots ts
+        WHERE ts.networkId = :networkId
+          AND ts.timestamp BETWEEN :startTime AND :endTime
+        """
+    )
+    suspend fun sumBytesForNetworkInRange(networkId: Long, startTime: Long, endTime: Long): Long
+
+    @Query(
+        """
+        SELECT COALESCE(SUM(ts.receivedBytes + ts.transmittedBytes), 0)
+        FROM traffic_snapshots ts
+        WHERE ts.networkId = :networkId
+        """
+    )
+    suspend fun sumAllTimeBytesForNetwork(networkId: Long): Long
+
     @Query("SELECT COUNT(*) FROM traffic_snapshots")
     suspend fun snapshotCount(): Long
 

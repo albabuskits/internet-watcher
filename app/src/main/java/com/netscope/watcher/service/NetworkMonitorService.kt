@@ -87,17 +87,19 @@ class NetworkMonitorService : Service() {
         }
 
         val currentState = liveCoordinator.liveState.value
+        val initialNetwork = currentState.activeNetwork ?: networkProbe.activeNetwork.value
         val initialNotification = runCatching {
             notificationManager.buildLiveMonitorNotification(
-                networkName = currentState.activeNetwork?.displayName
-                    ?: networkProbe.activeNetwork.value?.displayName
-                    ?: "Monitoring...",
+                networkName = initialNetwork?.displayName ?: "Monitoring...",
                 downloadBps = currentState.downloadBytesPerSec,
                 uploadBps = currentState.uploadBytesPerSec,
                 speedUnit = SpeedUnit.BYTES,
                 todayWifiBytes = currentState.todayWifiBytes,
                 todayMobileBytes = currentState.todayMobileBytes,
-                sessionBytes = currentState.activeNetworkSessionBytes
+                sessionBytes = currentState.activeNetworkSessionBytes,
+                activeNetworkTodayBytes = currentState.activeNetworkTodayBytes,
+                activeNetworkTotalBytes = currentState.activeNetworkTotalBytes,
+                isConnected = initialNetwork != null
             )
         }.getOrElse { error ->
             Log.e(TAG, "Unable to build foreground notification", error)
@@ -126,7 +128,8 @@ class NetworkMonitorService : Service() {
 
     private fun postLiveNotification(speedUnit: SpeedUnit) {
         val state = liveCoordinator.liveState.value
-        val netName = state.activeNetwork?.displayName ?: "Disconnected"
+        val activeNet = state.activeNetwork
+        val netName = activeNet?.displayName ?: "Disconnected"
         val notif = notificationManager.buildLiveMonitorNotification(
             networkName = netName,
             downloadBps = state.downloadBytesPerSec,
@@ -134,7 +137,10 @@ class NetworkMonitorService : Service() {
             speedUnit = speedUnit,
             todayWifiBytes = state.todayWifiBytes,
             todayMobileBytes = state.todayMobileBytes,
-            sessionBytes = state.activeNetworkSessionBytes
+            sessionBytes = state.activeNetworkSessionBytes,
+            activeNetworkTodayBytes = state.activeNetworkTodayBytes,
+            activeNetworkTotalBytes = state.activeNetworkTotalBytes,
+            isConnected = activeNet != null
         )
         (getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)
             ?.notify(NetScopeNotificationManager.LIVE_NOTIFICATION_ID, notif)
@@ -215,9 +221,17 @@ class NetworkMonitorService : Service() {
                 .collectLatest { descriptor ->
                     try {
                         accountingEngine.onNetworkChanged(descriptor)
+                        liveCoordinator.refreshActiveNetworkUsageNow()
+                        if (preferencesRepository.liveNotificationEnabled.first()) {
+                            postLiveNotification(preferencesRepository.speedUnit.first())
+                        }
                         // Delayed flush check to reconcile trailing kernel stats after a rapid SSID handoff
                         delay(4_000L)
                         accountingEngine.pollNow()
+                        liveCoordinator.refreshActiveNetworkUsageNow()
+                        if (preferencesRepository.liveNotificationEnabled.first()) {
+                            postLiveNotification(preferencesRepository.speedUnit.first())
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

@@ -133,7 +133,7 @@ fun LiveTrafficScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Top notification speed bar", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "Shows speed & Today's Wi-Fi / Mobile totals",
+                                "Shows speed & active SSID / SIM usage",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

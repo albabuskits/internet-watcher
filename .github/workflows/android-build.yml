@@ -118,8 +118,8 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Live speed number in the top status bar: dynamically renders the real-time speed value and unit (B/s, K/s, M/s or bps, Kbps, Mbps) directly into the status bar notification icon so you can see the speed even when the notification shade is closed."
-            echo "- Includes all v1.8.0 features: update notification alert in the notification bar, APK file size + percentage + ETA in the update dialog, live notification speed bar with Bits/s <-> Bytes/s toggle, and Today's Wi-Fi & Mobile usage totals."
+            echo "- Per-SSID & per-SIM live notification usage: the notification bar now shows Today's usage for the connected Wi-Fi SSID (grouping routers/bands sharing the same name) or active mobile SIM, plus Today, All-time, and Session totals in the expanded view, updating immediately when you switch networks."
+            echo "- Includes all v1.9.0 features: dynamic live speed number in the status bar notification icon, update notification alert, APK file size + percentage + ETA in the update dialog, and Bits/s <-> Bytes/s toggle."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then
