@@ -263,10 +263,23 @@ class NetScopeNotificationManager @Inject constructor(
             .addAction(0, "Update now", pendingIntent)
             .build()
 
-        return runCatching {
-            NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, notification)
-            true
-        }.getOrDefault(false)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                false
+            } else {
+                NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, notification)
+                true
+            }
+        } catch (_: SecurityException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun buildFirewallNotification(blockedCount: Int): Notification {
