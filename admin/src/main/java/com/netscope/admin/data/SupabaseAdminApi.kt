@@ -135,6 +135,7 @@ class SupabaseAdminApi {
                 body = json.encodeToString(StatusPatch(newStatus)),
                 prefer = "return=minimal"
             )
+            Unit
         }
     }
 
