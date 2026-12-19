@@ -98,9 +98,10 @@ class AppUpdateCheckerTest {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         fakeUpdateRepo.nextRelease = null
 
+        val t0 = 1_764_500_000_000L
         val offlineResult = checker.checkForUpdate(
             force = false,
-            nowMillis = 100_000L,
+            nowMillis = t0,
             installedVersion = "1.11.0"
         )
         assertNull(offlineResult)
@@ -114,17 +115,17 @@ class AppUpdateCheckerTest {
         )
         val firstOnline = checker.checkForUpdate(
             force = false,
-            nowMillis = 200_000L,
+            nowMillis = t0 + 100_000L,
             installedVersion = "1.11.0"
         )
         assertNotNull(firstOnline)
         assertTrue(firstOnline!!.notificationPosted)
-        assertEquals(200_000L, fakePrefs.lastCheck.value)
+        assertEquals(t0 + 100_000L, fakePrefs.lastCheck.value)
 
         // 10 minutes later: throttled.
         val throttled = checker.checkForUpdate(
             force = false,
-            nowMillis = 200_000L + 10 * 60 * 1000L,
+            nowMillis = t0 + 100_000L + 10 * 60 * 1000L,
             installedVersion = "1.11.0"
         )
         assertNull(throttled)

@@ -44,7 +44,7 @@ class AppUpdateChecker @Inject constructor(
         if (!force) {
             val lastCheck = runCatching { preferencesRepository.lastUpdateCheckMillis.first() }
                 .getOrDefault(0L)
-            if (nowMillis - lastCheck < UPDATE_CHECK_INTERVAL_MS) {
+            if (lastCheck > 0L && nowMillis - lastCheck < UPDATE_CHECK_INTERVAL_MS) {
                 return@withLock null
             }
         }
