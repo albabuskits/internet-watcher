@@ -118,8 +118,8 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Increased the font size of the live speed badge rendered in the top status bar notification icon for better readability."
-            echo "- Includes all v1.13.0 features and redesign. All existing database history is preserved untouched."
+            echo "- Maximized the live status bar speed badge layout with dynamic vertical packing (4px gap, no wasted margins), larger value text up to 80px, and gentle horizontal fit for 3-character speeds like 9.6 and 999."
+            echo "- Includes all v1.13.1 features and redesign. All existing database history is preserved untouched."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then

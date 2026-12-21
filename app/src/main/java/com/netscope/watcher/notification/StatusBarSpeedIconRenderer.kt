@@ -39,18 +39,7 @@ class StatusBarSpeedIconRenderer @Inject constructor() {
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.TRANSPARENT)
 
-        val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            typeface = condensedBold
-            textAlign = Paint.Align.CENTER
-            textSize = fitTextSize(
-                paint = this,
-                text = valueText,
-                startSize = VALUE_MAX_TEXT_SIZE,
-                minSize = VALUE_MIN_TEXT_SIZE,
-                maxWidth = ICON_SIZE_PX - HORIZONTAL_PADDING_PX
-            )
-        }
+        val maxWidth = ICON_SIZE_PX - HORIZONTAL_PADDING_PX
 
         val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
@@ -61,21 +50,35 @@ class StatusBarSpeedIconRenderer @Inject constructor() {
                 text = unitText,
                 startSize = UNIT_MAX_TEXT_SIZE,
                 minSize = UNIT_MIN_TEXT_SIZE,
-                maxWidth = ICON_SIZE_PX - HORIZONTAL_PADDING_PX
+                maxWidth = maxWidth
             )
         }
-
-        val valueBounds = Rect()
-        valuePaint.getTextBounds(valueText, 0, valueText.length, valueBounds)
         val unitBounds = Rect()
         unitPaint.getTextBounds(unitText, 0, unitText.length, unitBounds)
 
-        val centerX = ICON_SIZE_PX / 2f
-        val topSlotCenterY = ICON_SIZE_PX * 0.34f
-        val bottomSlotCenterY = ICON_SIZE_PX * 0.78f
+        val maxValueHeight = (ICON_SIZE_PX - 2f * VERTICAL_PADDING_PX - LINE_GAP_PX - unitBounds.height())
+            .coerceAtLeast(VALUE_MIN_TEXT_SIZE * 0.6f)
 
-        val valueBaseline = topSlotCenterY + (valueBounds.height() / 2f) - valueBounds.bottom
-        val unitBaseline = bottomSlotCenterY + (unitBounds.height() / 2f) - unitBounds.bottom
+        val valueBounds = Rect()
+        val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            typeface = condensedBold
+            textAlign = Paint.Align.CENTER
+        }
+        fitValuePaint(
+            paint = valuePaint,
+            text = valueText,
+            maxWidth = maxWidth,
+            maxHeight = maxValueHeight,
+            outBounds = valueBounds
+        )
+
+        val totalHeight = valueBounds.height() + LINE_GAP_PX + unitBounds.height()
+        val top = (ICON_SIZE_PX - totalHeight) / 2f
+        val centerX = ICON_SIZE_PX / 2f
+
+        val valueBaseline = top - valueBounds.top
+        val unitBaseline = top + valueBounds.height() + LINE_GAP_PX - unitBounds.top
 
         canvas.drawText(valueText, centerX, valueBaseline, valuePaint)
         canvas.drawText(unitText, centerX, unitBaseline, unitPaint)
@@ -84,6 +87,42 @@ class StatusBarSpeedIconRenderer @Inject constructor() {
         cachedKey = key
         cachedIcon = icon
         return icon
+    }
+
+    private fun fitValuePaint(
+        paint: Paint,
+        text: String,
+        maxWidth: Float,
+        maxHeight: Float,
+        outBounds: Rect
+    ) {
+        var size = VALUE_MAX_TEXT_SIZE
+        while (size >= VALUE_MIN_TEXT_SIZE) {
+            paint.textScaleX = 1f
+            paint.textSize = size
+            paint.getTextBounds(text, 0, text.length, outBounds)
+            val width = maxOf(paint.measureText(text), outBounds.width().toFloat())
+            if (outBounds.height() <= maxHeight) {
+                if (width <= maxWidth) {
+                    return
+                }
+                val scaleX = maxWidth / width
+                if (scaleX >= VALUE_MIN_SCALE_X) {
+                    paint.textScaleX = scaleX
+                    paint.getTextBounds(text, 0, text.length, outBounds)
+                    return
+                }
+            }
+            size -= 1f
+        }
+        paint.textScaleX = 1f
+        paint.textSize = VALUE_MIN_TEXT_SIZE
+        paint.getTextBounds(text, 0, text.length, outBounds)
+        val width = maxOf(paint.measureText(text), outBounds.width().toFloat())
+        if (width > maxWidth && width > 0f) {
+            paint.textScaleX = (maxWidth / width).coerceAtLeast(VALUE_MIN_SCALE_X)
+            paint.getTextBounds(text, 0, text.length, outBounds)
+        }
     }
 
     private fun fitTextSize(
@@ -96,7 +135,7 @@ class StatusBarSpeedIconRenderer @Inject constructor() {
         var size = startSize
         paint.textSize = size
         while (paint.measureText(text) > maxWidth && size > minSize) {
-            size -= 2f
+            size -= 1f
             paint.textSize = size
         }
         return size
@@ -104,10 +143,13 @@ class StatusBarSpeedIconRenderer @Inject constructor() {
 
     private companion object {
         const val ICON_SIZE_PX = 96
-        const val HORIZONTAL_PADDING_PX = 4f
-        const val VALUE_MAX_TEXT_SIZE = 66f
-        const val VALUE_MIN_TEXT_SIZE = 34f
+        const val HORIZONTAL_PADDING_PX = 2f
+        const val VERTICAL_PADDING_PX = 1f
+        const val LINE_GAP_PX = 4f
+        const val VALUE_MAX_TEXT_SIZE = 80f
+        const val VALUE_MIN_TEXT_SIZE = 40f
+        const val VALUE_MIN_SCALE_X = 0.80f
         const val UNIT_MAX_TEXT_SIZE = 36f
-        const val UNIT_MIN_TEXT_SIZE = 22f
+        const val UNIT_MIN_TEXT_SIZE = 24f
     }
 }
