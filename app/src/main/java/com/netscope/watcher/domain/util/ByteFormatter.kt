@@ -50,15 +50,19 @@ object ByteFormatter {
             SpeedUnit.BITS -> Triple(1000.0, bitUnits, bytesPerSecond.toDouble() * 8.0)
         }
 
-        var value = initialValue
-        var idx = 0
+        if (initialValue < step) {
+            return "0" to labels[0]
+        }
+
+        var value = initialValue / step
+        var idx = 1
         while (value >= 999.5 && idx < labels.lastIndex) {
             value /= step
             idx++
         }
 
         val numberText = when {
-            idx == 0 -> String.format(Locale.US, "%.0f", value)
+            idx <= 1 -> String.format(Locale.US, "%.0f", value)
             value < 9.95 -> String.format(Locale.US, "%.1f", value)
             else -> String.format(Locale.US, "%.0f", value)
         }
