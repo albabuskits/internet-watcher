@@ -118,8 +118,9 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Status bar speed badge now shows 0 below 1 KB/s (or 1 Kbps) and rounds KB/s (and Kbps) to whole numbers; decimals only appear starting at MB/s (or Mbps)."
-            echo "- Includes all v1.13.2 improvements (maximized status bar speed badge layout and redesign). All existing database history is preserved untouched."
+            echo "- Added Live Apps Now card on the Home screen showing all apps actively using the internet right now with their icons, live download/upload speeds, and rolling 60s moment data usage."
+            echo "- Refreshes every 2s while Home is open with smooth live reordering, a pulsing status indicator, and an expandable All (N) grid view to see every active app at once."
+            echo "- Includes all v1.13.3 improvements (status bar speed rounding and maximized badge layout). All existing database history is preserved untouched."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then

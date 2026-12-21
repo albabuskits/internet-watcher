@@ -3,11 +3,14 @@ package com.netscope.watcher.ui.viewmodel
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.netscope.watcher.data.db.dao.AppDao
 import com.netscope.watcher.domain.model.AppUsageSummary
+import com.netscope.watcher.domain.model.LiveAppTraffic
 import com.netscope.watcher.domain.model.LiveTrafficState
 import com.netscope.watcher.domain.model.NetworkFilter
 import com.netscope.watcher.domain.model.NetworkRecord
 import com.netscope.watcher.domain.model.NetworkSession
+import com.netscope.watcher.domain.model.NetworkType
 import com.netscope.watcher.domain.model.SortOrder
 import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.model.TimeRangeFilter
@@ -17,7 +20,11 @@ import com.netscope.watcher.domain.repository.NetworkRepository
 import com.netscope.watcher.domain.repository.PreferencesRepository
 import com.netscope.watcher.domain.util.FirewallPackages
 import com.netscope.watcher.engine.collector.ActiveNetworkProbe
+import com.netscope.watcher.engine.collector.InstalledAppsProvider
+import com.netscope.watcher.engine.collector.SystemStatsCollector
+import com.netscope.watcher.engine.collector.TransportKind
 import com.netscope.watcher.engine.reconciler.AccountingEngine
+import com.netscope.watcher.engine.reconciler.LiveAppActivityTracker
 import com.netscope.watcher.engine.reconciler.LiveMonitorCoordinator
 import com.netscope.watcher.service.NetScopeFirewallVpnService
 import com.netscope.watcher.service.NetworkMonitorService
@@ -29,14 +36,20 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 data class DashboardUiState(
@@ -57,6 +70,9 @@ data class DashboardUiState(
     val mobileMonthBytes: Long = 0L,
     val currentNetworkRecord: NetworkRecord? = null,
     val liveState: LiveTrafficState = LiveTrafficState(),
+    val liveApps: List<LiveAppTraffic> = emptyList(),
+    val liveAppsUsageAccessGranted: Boolean = true,
+    val liveAppsLastUpdatedMillis: Long = 0L,
     val topAppsToday: List<AppUsageSummary> = emptyList(),
     val recentSessions: List<NetworkSession> = emptyList(),
     val last7DaysChart: List<TimeSeriesUsagePoint> = emptyList()
@@ -75,8 +91,14 @@ class DashboardViewModel @Inject constructor(
     private val networkRepository: NetworkRepository,
     private val liveMonitorCoordinator: LiveMonitorCoordinator,
     private val accountingEngine: AccountingEngine,
-    private val networkProbe: ActiveNetworkProbe
+    private val networkProbe: ActiveNetworkProbe,
+    private val statsCollector: SystemStatsCollector,
+    private val installedAppsProvider: InstalledAppsProvider,
+    private val appDao: AppDao
 ) : ViewModel() {
+
+    private val liveAppTracker = LiveAppActivityTracker()
+    private val liveAppRefreshSignal = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     init {
         viewModelScope.launchSafely(Dispatchers.IO) {
@@ -165,12 +187,104 @@ class DashboardViewModel @Inject constructor(
         Tuple5(mobileMonth, live, topApps, sessions, chart)
     }
 
+    private val liveAppsFlow = flow {
+        val uidMetaCache = HashMap<Int, CachedUidMeta>()
+        runCatching {
+            appDao.getAllApps().forEach { entity ->
+                uidMetaCache[entity.uid] = CachedUidMeta(
+                    appId = entity.id,
+                    packageName = entity.packageName,
+                    applicationName = entity.applicationName,
+                    isSystemApp = entity.isSystemApp
+                )
+            }
+        }
+        while (currentCoroutineContext().isActive) {
+            try {
+                if (!statsCollector.hasUsageStatsPermission()) {
+                    emit(LiveAppsSnapshot(usageAccessGranted = false))
+                } else {
+                    val now = System.currentTimeMillis()
+                    val anchor = liveAppTracker.currentAnchorMillis(now)
+                    val activeType = liveMonitorCoordinator.liveState.value.activeNetwork?.networkType
+                    val transports = when (activeType) {
+                        NetworkType.WIFI -> listOf(TransportKind.WIFI)
+                        NetworkType.MOBILE -> listOf(TransportKind.MOBILE)
+                        else -> listOf(TransportKind.WIFI, TransportKind.MOBILE)
+                    }
+                    var latestSamples = liveAppTracker.snapshotActive(now)
+                    for (transport in transports) {
+                        val query = statsCollector.queryUidSummary(transport, anchor, now)
+                        if (query.permissionGranted && query.errorMessage == null) {
+                            latestSamples = liveAppTracker.recordSample(transport, now, query.countersByUid)
+                        }
+                    }
+
+                    val liveApps = latestSamples.map { sample ->
+                        val cached = uidMetaCache[sample.uid]
+                        val meta = if (cached == null || cached.appId == null) {
+                            val dbApp = runCatching { appDao.getByUid(sample.uid) }.getOrNull()
+                            if (dbApp != null) {
+                                CachedUidMeta(
+                                    appId = dbApp.id,
+                                    packageName = dbApp.packageName,
+                                    applicationName = dbApp.applicationName,
+                                    isSystemApp = dbApp.isSystemApp
+                                ).also { uidMetaCache[sample.uid] = it }
+                            } else if (cached != null) {
+                                cached
+                            } else {
+                                val resolved = installedAppsProvider.resolveUid(sample.uid)
+                                CachedUidMeta(
+                                    appId = null,
+                                    packageName = resolved.primaryPackageName,
+                                    applicationName = resolved.displayName,
+                                    isSystemApp = resolved.isSystemApp
+                                ).also { uidMetaCache[sample.uid] = it }
+                            }
+                        } else {
+                            cached
+                        }
+                        LiveAppTraffic(
+                            uid = sample.uid,
+                            appId = meta.appId,
+                            packageName = meta.packageName,
+                            applicationName = meta.applicationName,
+                            isSystemApp = meta.isSystemApp,
+                            downloadBytesPerSec = sample.downloadBytesPerSec,
+                            uploadBytesPerSec = sample.uploadBytesPerSec,
+                            momentRxBytes = sample.momentRxBytes,
+                            momentTxBytes = sample.momentTxBytes,
+                            lastActivityMillis = sample.lastActivityMillis,
+                            isCurrentlyActive = sample.isCurrentlyActive
+                        )
+                    }
+                    emit(
+                        LiveAppsSnapshot(
+                            apps = liveApps,
+                            usageAccessGranted = true,
+                            lastUpdatedMillis = now
+                        )
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logError("Live app traffic sampling failed", e)
+            }
+            withTimeoutOrNull(LIVE_APPS_POLL_INTERVAL_MS) {
+                liveAppRefreshSignal.first()
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
     val uiState: StateFlow<DashboardUiState> = combine(
         primaryMetricsFlow,
         secondaryMetricsFlow,
         todaySplitFlow,
-        firewallFlow
-    ) { p, s, todaySplit, fw ->
+        firewallFlow,
+        liveAppsFlow
+    ) { p, s, todaySplit, fw, liveAppsSnap ->
         val (filter, networks, todayTotals, monthTotals, wifiMonth) = p
         val (mobileMonth, live, topApps, sessions, chart) = s
         val (wifiTodayBytes, mobileTodayBytes, speedUnit, notifEnabled) = todaySplit
@@ -197,6 +311,9 @@ class DashboardViewModel @Inject constructor(
             mobileMonthBytes = mobileMonth.first + mobileMonth.second,
             currentNetworkRecord = currentRec,
             liveState = live,
+            liveApps = liveAppsSnap.apps,
+            liveAppsUsageAccessGranted = liveAppsSnap.usageAccessGranted,
+            liveAppsLastUpdatedMillis = liveAppsSnap.lastUpdatedMillis,
             topAppsToday = topApps.take(5),
             recentSessions = sessions,
             last7DaysChart = chart
@@ -245,11 +362,30 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun refreshNow() {
+        liveAppRefreshSignal.tryEmit(Unit)
         viewModelScope.launchSafely(Dispatchers.IO) {
             networkProbe.restartObserving()
             accountingEngine.pollNow()
             liveMonitorCoordinator.sampleSpeedAndRefreshState(includeAppRefresh = true)
+            liveAppRefreshSignal.tryEmit(Unit)
         }
+    }
+
+    private data class CachedUidMeta(
+        val appId: Long?,
+        val packageName: String,
+        val applicationName: String,
+        val isSystemApp: Boolean
+    )
+
+    private data class LiveAppsSnapshot(
+        val apps: List<LiveAppTraffic> = emptyList(),
+        val usageAccessGranted: Boolean = true,
+        val lastUpdatedMillis: Long = 0L
+    )
+
+    private companion object {
+        const val LIVE_APPS_POLL_INTERVAL_MS = 2_000L
     }
 
     private data class Tuple4<A, B, C, D>(

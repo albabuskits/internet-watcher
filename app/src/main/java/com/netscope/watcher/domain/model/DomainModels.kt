@@ -118,6 +118,23 @@ data class DiagnosticEvent(
     val severity: String = "INFO"
 )
 
+data class LiveAppTraffic(
+    val uid: Int,
+    val appId: Long?,
+    val packageName: String,
+    val applicationName: String,
+    val isSystemApp: Boolean,
+    val downloadBytesPerSec: Long,
+    val uploadBytesPerSec: Long,
+    val momentRxBytes: Long,
+    val momentTxBytes: Long,
+    val lastActivityMillis: Long,
+    val isCurrentlyActive: Boolean
+) {
+    val totalSpeedBytesPerSec: Long get() = downloadBytesPerSec + uploadBytesPerSec
+    val momentTotalBytes: Long get() = momentRxBytes + momentTxBytes
+}
+
 data class LiveTrafficState(
     val isMonitoringServiceRunning: Boolean = false,
     val activeNetwork: ActiveNetworkDescriptor? = null,

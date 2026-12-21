@@ -1,6 +1,11 @@
 package com.netscope.watcher.ui.screens.dashboard
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,11 +65,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.netscope.watcher.domain.model.AppUsageSummary
+import com.netscope.watcher.domain.model.LiveAppTraffic
 import com.netscope.watcher.domain.model.NetworkSession
 import com.netscope.watcher.domain.model.NetworkType
 import com.netscope.watcher.domain.model.SpeedUnit
@@ -498,6 +508,18 @@ fun DashboardScreen(
             }
         }
 
+        // Live Active Apps right now (instant DL/UL speed & moment usage)
+        item {
+            LiveAppsNowCard(
+                liveApps = state.liveApps,
+                speedUnit = state.speedUnit,
+                usageAccessGranted = state.liveAppsUsageAccessGranted,
+                deviceHasLiveTraffic = (state.liveState.downloadBytesPerSec + state.liveState.uploadBytesPerSec) > 0L,
+                onOpenAppDetails = onOpenAppDetails,
+                onOpenPermissionsSetup = onOpenPermissionsSetup
+            )
+        }
+
         // Today & This Month KPI Row
         item {
             Row(
@@ -899,6 +921,322 @@ private fun RecentSessionRow(
             modifier = Modifier.size(16.dp)
         )
     }
+}
+
+@Composable
+private fun LiveAppsNowCard(
+    liveApps: List<LiveAppTraffic>,
+    speedUnit: SpeedUnit,
+    usageAccessGranted: Boolean,
+    deviceHasLiveTraffic: Boolean,
+    onOpenAppDetails: (Long) -> Unit,
+    onOpenPermissionsSetup: () -> Unit
+) {
+    var expandedGrid by rememberSaveable { mutableStateOf(false) }
+    val activeCount = remember(liveApps) { liveApps.count { it.isCurrentlyActive } }
+    val pulseTransition = rememberInfiniteTransition(label = "liveAppsPulse")
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "liveDotAlpha"
+    )
+    val dotColor = if (activeCount > 0) EmeraldUpload else CyanDownload
+
+    NetSurfaceCard {
+        Column(
+            modifier = Modifier.padding(vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(dotColor.copy(alpha = if (usageAccessGranted) pulseAlpha else 0.4f))
+                        )
+                        Text(
+                            text = "Live Apps Now",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (liveApps.isNotEmpty()) {
+                            StatusPill(
+                                text = liveApps.size.toString(),
+                                color = if (activeCount > 0) EmeraldUpload else MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Instant speed & last 60s • refreshes every 2s",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (liveApps.size > 3) {
+                    Text(
+                        text = if (expandedGrid) "Row" else "All (${liveApps.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .clickable { expandedGrid = !expandedGrid }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            when {
+                !usageAccessGranted -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Grant Usage Access so NetScope can show which apps are using the internet right now.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = onOpenPermissionsSetup,
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                        ) {
+                            Text("Grant Usage Access")
+                        }
+                    }
+                }
+                liveApps.isEmpty() -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (deviceHasLiveTraffic) {
+                                "Live traffic detected — waiting for Android per-app counter update…"
+                            } else {
+                                "Listening for apps using the internet… Icons, DL/UL speed, and moment usage appear here automatically."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (deviceHasLiveTraffic) {
+                            LinearProgressIndicator(
+                                color = CyanDownload,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                            )
+                        }
+                    }
+                }
+                expandedGrid -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        liveApps.chunked(3).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowItems.forEach { app ->
+                                    LiveAppTile(
+                                        app = app,
+                                        speedUnit = speedUnit,
+                                        onClick = { app.appId?.let(onOpenAppDetails) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(3 - rowItems.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(items = liveApps, key = { it.uid }) { app ->
+                            LiveAppTile(
+                                app = app,
+                                speedUnit = speedUnit,
+                                onClick = { app.appId?.let(onOpenAppDetails) },
+                                modifier = Modifier
+                                    .width(108.dp)
+                                    .animateItem()
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveAppTile(
+    app: LiveAppTraffic,
+    speedUnit: SpeedUnit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tileShape = RoundedCornerShape(16.dp)
+    val borderColor = if (app.isCurrentlyActive) {
+        CyanDownload.copy(alpha = 0.32f)
+    } else {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+    }
+    val dlColor = if (app.downloadBytesPerSec > 0L) CyanDownload else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    val ulColor = if (app.uploadBytesPerSec > 0L) EmeraldUpload else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+
+    Column(
+        modifier = modifier
+            .clip(tileShape)
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
+            .border(1.dp, borderColor, tileShape)
+            .netScopeFocusRing(tileShape)
+            .clickable(enabled = app.appId != null, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(contentAlignment = Alignment.TopEnd) {
+            AppIconImage(
+                packageName = app.packageName,
+                contentDescription = app.applicationName,
+                size = 42.dp
+            )
+            if (app.isCurrentlyActive) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(1.5.dp)
+                        .clip(CircleShape)
+                        .background(EmeraldUpload)
+                )
+            }
+        }
+        Text(
+            text = app.applicationName,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Text(
+                text = "↓ ${formatCompactLiveSpeed(app.downloadBytesPerSec, speedUnit)}",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                fontWeight = if (app.downloadBytesPerSec > 0L) FontWeight.SemiBold else FontWeight.Normal,
+                color = dlColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "↑ ${formatCompactLiveSpeed(app.uploadBytesPerSec, speedUnit)}",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                fontWeight = if (app.uploadBytesPerSec > 0L) FontWeight.SemiBold else FontWeight.Normal,
+                color = ulColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        NetHairlineDivider()
+        Text(
+            text = formatCompactBytes(app.momentTotalBytes),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = "↓${formatCompactBytes(app.momentRxBytes)} ↑${formatCompactBytes(app.momentTxBytes)}",
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+private fun formatCompactLiveSpeed(bytesPerSecond: Long, speedUnit: SpeedUnit): String {
+    if (bytesPerSecond <= 0L) {
+        return if (speedUnit == SpeedUnit.BITS) "0 bps" else "0 B/s"
+    }
+    return when (speedUnit) {
+        SpeedUnit.BYTES -> "${formatCompactBytes(bytesPerSecond)}/s"
+        SpeedUnit.BITS -> {
+            val bits = bytesPerSecond.toDouble() * 8.0
+            when {
+                bits < 1_000.0 -> "${bits.toLong()}bps"
+                bits < 1_000_000.0 -> {
+                    val v = bits / 1_000.0
+                    if (v < 10.0) String.format(Locale.US, "%.1fKb", v)
+                    else String.format(Locale.US, "%.0fKb", v)
+                }
+                bits < 1_000_000_000.0 -> {
+                    val v = bits / 1_000_000.0
+                    if (v < 10.0) String.format(Locale.US, "%.1fMb", v)
+                    else String.format(Locale.US, "%.0fMb", v)
+                }
+                else -> String.format(Locale.US, "%.1fGb", bits / 1_000_000_000.0)
+            }
+        }
+    }
+}
+
+private fun formatCompactBytes(bytes: Long): String {
+    val safe = bytes.coerceAtLeast(0L)
+    if (safe < 1024L) return "${safe}B"
+    val kb = safe / 1024.0
+    if (kb < 1024.0) {
+        return if (kb < 10.0) String.format(Locale.US, "%.1fK", kb)
+        else String.format(Locale.US, "%.0fK", kb)
+    }
+    val mb = kb / 1024.0
+    if (mb < 1024.0) {
+        return if (mb < 10.0) String.format(Locale.US, "%.1fM", mb)
+        else String.format(Locale.US, "%.0fM", mb)
+    }
+    val gb = mb / 1024.0
+    return if (gb < 10.0) String.format(Locale.US, "%.1fG", gb)
+    else String.format(Locale.US, "%.0fG", gb)
 }
 
 @Composable
