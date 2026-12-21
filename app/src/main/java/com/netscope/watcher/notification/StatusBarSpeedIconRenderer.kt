@@ -105,9 +105,9 @@ class StatusBarSpeedIconRenderer @Inject constructor() {
     private companion object {
         const val ICON_SIZE_PX = 96
         const val HORIZONTAL_PADDING_PX = 4f
-        const val VALUE_MAX_TEXT_SIZE = 56f
-        const val VALUE_MIN_TEXT_SIZE = 28f
-        const val UNIT_MAX_TEXT_SIZE = 32f
-        const val UNIT_MIN_TEXT_SIZE = 20f
+        const val VALUE_MAX_TEXT_SIZE = 66f
+        const val VALUE_MIN_TEXT_SIZE = 34f
+        const val UNIT_MAX_TEXT_SIZE = 36f
+        const val UNIT_MIN_TEXT_SIZE = 22f
     }
 }
