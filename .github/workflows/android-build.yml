@@ -118,9 +118,9 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Added Live Apps Now card on the Home screen showing all apps actively using the internet right now with their icons, live download/upload speeds, and rolling 60s moment data usage."
-            echo "- Refreshes every 2s while Home is open with smooth live reordering, a pulsing status indicator, and an expandable All (N) grid view to see every active app at once."
-            echo "- Includes all v1.13.3 improvements (status bar speed rounding and maximized badge layout). All existing database history is preserved untouched."
+            echo "- Kept the Live Apps Now row pinned to the start so new #1 apps are always visible without scrolling back."
+            echo "- Auto-pin pauses automatically when you manually scroll to browse the rest, with a quick Top chip to jump right back to #1."
+            echo "- Includes all v1.14.0 features (Live Apps Now real-time per-app speed and moment usage card). All existing database history is preserved untouched."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then

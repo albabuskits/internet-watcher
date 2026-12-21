@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -53,11 +54,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,6 +104,7 @@ import com.netscope.watcher.ui.viewmodel.DashboardViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @Composable
 fun DashboardScreen(
@@ -933,7 +938,44 @@ private fun LiveAppsNowCard(
     onOpenPermissionsSetup: () -> Unit
 ) {
     var expandedGrid by rememberSaveable { mutableStateOf(false) }
+    val rowState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    var pinnedToStart by remember { mutableStateOf(true) }
+    var userWasScrolling by remember { mutableStateOf(false) }
     val activeCount = remember(liveApps) { liveApps.count { it.isCurrentlyActive } }
+    val orderedUids = remember(liveApps) { liveApps.map { it.uid } }
+
+    LaunchedEffect(expandedGrid, liveApps.isEmpty()) {
+        if (!expandedGrid && liveApps.isEmpty()) {
+            pinnedToStart = true
+            userWasScrolling = false
+        }
+    }
+
+    LaunchedEffect(rowState) {
+        snapshotFlow {
+            Triple(
+                rowState.isScrollInProgress,
+                rowState.firstVisibleItemIndex,
+                rowState.firstVisibleItemScrollOffset
+            )
+        }.collect { (scrolling, index, offset) ->
+            if (scrolling) {
+                userWasScrolling = true
+            } else if (userWasScrolling) {
+                userWasScrolling = false
+                pinnedToStart = (index == 0 && offset == 0)
+            } else if (pinnedToStart && (index != 0 || offset != 0)) {
+                rowState.scrollToItem(0)
+            }
+        }
+    }
+
+    LaunchedEffect(rowState, orderedUids, expandedGrid) {
+        if (!expandedGrid && pinnedToStart && !rowState.isScrollInProgress && orderedUids.isNotEmpty()) {
+            rowState.scrollToItem(0)
+        }
+    }
     val pulseTransition = rememberInfiniteTransition(label = "liveAppsPulse")
     val pulseAlpha by pulseTransition.animateFloat(
         initialValue = 0.35f,
@@ -988,17 +1030,39 @@ private fun LiveAppsNowCard(
                     )
                 }
                 if (liveApps.size > 3) {
-                    Text(
-                        text = if (expandedGrid) "Row" else "All (${liveApps.size})",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                            .clickable { expandedGrid = !expandedGrid }
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!expandedGrid && !pinnedToStart) {
+                            Text(
+                                text = "Top",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = EmeraldUpload,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(EmeraldUpload.copy(alpha = 0.14f))
+                                    .clickable {
+                                        coroutineScope.launch {
+                                            rowState.animateScrollToItem(0)
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                        Text(
+                            text = if (expandedGrid) "Row" else "All (${liveApps.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                .clickable { expandedGrid = !expandedGrid }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
@@ -1080,6 +1144,7 @@ private fun LiveAppsNowCard(
                 }
                 else -> {
                     LazyRow(
+                        state = rowState,
                         contentPadding = PaddingValues(horizontal = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
