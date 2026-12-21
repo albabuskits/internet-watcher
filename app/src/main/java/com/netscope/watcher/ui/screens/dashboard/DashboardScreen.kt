@@ -976,7 +976,7 @@ private fun LiveAppsNowCard(
                         )
                         if (liveApps.isNotEmpty()) {
                             StatusPill(
-                                text = liveApps.size.toString(),
+                                label = liveApps.size.toString(),
                                 color = if (activeCount > 0) EmeraldUpload else MaterialTheme.colorScheme.primary
                             )
                         }
