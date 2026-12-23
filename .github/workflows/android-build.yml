@@ -118,9 +118,8 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Kept the Live Apps Now row pinned to the start so new #1 apps are always visible without scrolling back."
-            echo "- Auto-pin pauses automatically when you manually scroll to browse the rest, with a quick Top chip to jump right back to #1."
-            echo "- Includes all v1.14.0 features (Live Apps Now real-time per-app speed and moment usage card). All existing database history is preserved untouched."
+            echo "- Restores the live status bar speed/detail notification automatically after device reboot or app update, when monitoring was enabled."
+            echo "- Keeps the existing onboarding/notification-permission checks before restarting the monitor service."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then
