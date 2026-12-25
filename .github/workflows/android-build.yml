@@ -118,10 +118,10 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Live Graph bubbles now show only apps actively using the internet right now, with their current-moment data usage."
-            echo "- Apps disappear from the graph as soon as they stop transferring data, and the next active apps move forward."
-            echo "- Bubble order follows live speed so the busiest app stays closest to the current bar; historical hour/day bubbles remain when browsing past hours or dates."
-            echo "- Includes all v1.14.4 improvements. All existing database history is preserved untouched."
+            echo "- Downloaded updates are now saved in app storage instead of a temporary cache, so you can install them later even if you skipped the installer."
+            echo "- If an update was already downloaded, tapping Update/Install reuses the saved APK without downloading it again."
+            echo "- The update dialog shows when the APK is saved on your device and offers a direct Install action."
+            echo "- Includes all v1.14.5 improvements. All existing database history is preserved untouched."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then

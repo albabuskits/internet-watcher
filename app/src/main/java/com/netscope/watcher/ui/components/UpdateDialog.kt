@@ -35,6 +35,7 @@ fun UpdateAvailableDialog(
     notes: String,
     apkSizeBytes: Long? = null,
     isDownloading: Boolean,
+    isDownloaded: Boolean = false,
     downloadProgress: DownloadProgress? = null,
     error: String?,
     onDismiss: () -> Unit,
@@ -47,11 +48,21 @@ fun UpdateAvailableDialog(
     AlertDialog(
         onDismissRequest = { if (!isDownloading) onDismiss() },
         shape = RoundedCornerShape(24.dp),
-        title = { Text("Update available", style = MaterialTheme.typography.titleLarge) },
+        title = {
+            Text(
+                text = if (isDownloaded) "Update ready to install" else "Update available",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "NetScope $versionName$sizeSuffix is ready to install.",
+                    text = if (isDownloaded) {
+                        "NetScope $versionName$sizeSuffix is saved on this device. " +
+                            "Install it now or later without downloading it again."
+                    } else {
+                        "NetScope $versionName$sizeSuffix is ready to install."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -147,7 +158,13 @@ fun UpdateAvailableDialog(
                 modifier = Modifier.netScopeFocusRing(RoundedCornerShape(20.dp)),
                 onClick = onUpdate
             ) {
-                Text(if (error == null) "Update" else "Retry")
+                Text(
+                    when {
+                        isDownloaded -> "Install"
+                        error != null -> "Retry"
+                        else -> "Update"
+                    }
+                )
             }
         },
         dismissButton = {

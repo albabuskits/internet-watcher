@@ -9,6 +9,13 @@ data class UpdateInfo(
     val apkSizeBytes: Long? = null
 )
 
+/** A previously downloaded update APK kept in app-private storage for later installation. */
+data class SavedUpdateApk(
+    val versionName: String,
+    val file: java.io.File,
+    val sizeBytes: Long
+)
+
 /** Live download progress for the in-app update dialog. */
 data class DownloadProgress(
     val downloadedBytes: Long = 0L,

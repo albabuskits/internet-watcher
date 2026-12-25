@@ -130,6 +130,7 @@ class MainActivity : ComponentActivity() {
                         notes = info.notes,
                         apkSizeBytes = info.apkSizeBytes,
                         isDownloading = updateState.isDownloading,
+                        isDownloaded = updateState.updateSavedOnDevice,
                         downloadProgress = updateState.downloadProgress,
                         error = updateState.error,
                         onDismiss = mainViewModel::dismissUpdate,

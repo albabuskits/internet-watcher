@@ -45,6 +45,7 @@ data class UpdateUiState(
     val isDownloading: Boolean = false,
     val downloadProgress: DownloadProgress? = null,
     val downloadedApk: File? = null,
+    val updateSavedOnDevice: Boolean = false,
     val error: String? = null
 )
 
@@ -135,26 +136,88 @@ class MainViewModel @Inject constructor(
         isCheckingUpdates = true
         viewModelScope.launchSafely {
             try {
+                val saved = findSavedUpdateInfo()
+                if (saved != null && saved.versionName != dismissedVersion) {
+                    val currentAvailable = _updateState.value.available
+                    if (currentAvailable == null ||
+                        VersionComparator.compare(saved.versionName, currentAvailable.versionName) >= 0
+                    ) {
+                        cachedLatestUpdate = saved
+                        _updateState.update {
+                            it.copy(
+                                available = saved,
+                                updateSavedOnDevice = true,
+                                error = null
+                            )
+                        }
+                    }
+                }
                 val result = appUpdateChecker.checkForUpdate(
                     force = force,
                     repostIfNotActive = true,
                     installedVersion = currentVersionName()
-                ) ?: return@launchSafely
-                val latest = result.updateInfo ?: return@launchSafely
-                cachedLatestUpdate = latest
-                if (latest.versionName == dismissedVersion) return@launchSafely
-                _updateState.update { it.copy(available = latest, error = null) }
+                )
+                val latest = result?.updateInfo
+                if (latest != null) {
+                    cachedLatestUpdate = latest
+                    val savedForLatest = runCatching {
+                        updateRepository.findDownloadedApk(latest.versionName, latest.apkSizeBytes)
+                    }.getOrNull() != null
+                    if (latest.versionName != dismissedVersion) {
+                        _updateState.update {
+                            it.copy(
+                                available = latest,
+                                updateSavedOnDevice = savedForLatest,
+                                error = null
+                            )
+                        }
+                    } else if (savedForLatest) {
+                        _updateState.update { it.copy(updateSavedOnDevice = true) }
+                    }
+                } else if (saved != null) {
+                    // Offline/throttled release check: still offer a saved newer APK.
+                    cachedLatestUpdate = saved
+                    if (saved.versionName != dismissedVersion) {
+                        _updateState.update {
+                            it.copy(
+                                available = saved,
+                                updateSavedOnDevice = true,
+                                error = null
+                            )
+                        }
+                    }
+                }
             } finally {
                 isCheckingUpdates = false
             }
         }
     }
 
+    private suspend fun findSavedUpdateInfo(): UpdateInfo? {
+        val saved = runCatching { updateRepository.findLatestDownloadedApk() }.getOrNull() ?: return null
+        if (!VersionComparator.isNewer(saved.versionName, currentVersionName())) return null
+        return cachedLatestUpdate?.takeIf { it.versionName == saved.versionName }
+            ?: UpdateInfo(
+                versionName = saved.versionName,
+                downloadUrl = "",
+                releaseUrl = "",
+                notes = "",
+                apkSizeBytes = saved.sizeBytes
+            )
+    }
+
     fun openUpdateFromNotification() {
         dismissedVersion = null
         val cached = cachedLatestUpdate
         if (cached != null && VersionComparator.isNewer(cached.versionName, currentVersionName())) {
-            _updateState.update { it.copy(available = cached, error = null) }
+            viewModelScope.launchSafely {
+                val saved = runCatching {
+                    updateRepository.findDownloadedApk(cached.versionName, cached.apkSizeBytes)
+                }.getOrNull() != null
+                _updateState.update {
+                    it.copy(available = cached, updateSavedOnDevice = saved, error = null)
+                }
+            }
         } else {
             checkForUpdates(force = true)
         }
@@ -177,6 +240,21 @@ class MainViewModel @Inject constructor(
         }
         viewModelScope.launchSafely {
             try {
+                // Reuse an already-downloaded APK instead of fetching it again.
+                val existing = runCatching {
+                    updateRepository.findDownloadedApk(info.versionName, info.apkSizeBytes)
+                }.getOrNull()
+                if (existing != null) {
+                    _updateState.update {
+                        it.copy(
+                            isDownloading = false,
+                            downloadProgress = null,
+                            downloadedApk = existing,
+                            updateSavedOnDevice = true
+                        )
+                    }
+                    return@launchSafely
+                }
                 val apk = updateRepository.downloadApk(info) { progress ->
                     _updateState.update { it.copy(downloadProgress = progress) }
                 }
@@ -184,7 +262,8 @@ class MainViewModel @Inject constructor(
                     it.copy(
                         isDownloading = false,
                         downloadProgress = null,
-                        downloadedApk = apk
+                        downloadedApk = apk,
+                        updateSavedOnDevice = true
                     )
                 }
             } catch (e: CancellationException) {
@@ -202,10 +281,10 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    /** Clears the downloaded file once the system installer has been launched. */
+    /** Clears the install trigger after the installer launched; the APK stays saved for later. */
     fun consumeDownloadedUpdate() {
         notificationManager.cancelUpdateNotification()
-        _updateState.update { it.copy(downloadedApk = null) }
+        _updateState.update { it.copy(downloadedApk = null, updateSavedOnDevice = true) }
     }
 
     private fun currentVersionName(): String = BuildConfig.VERSION_NAME.substringBefore("-debug")

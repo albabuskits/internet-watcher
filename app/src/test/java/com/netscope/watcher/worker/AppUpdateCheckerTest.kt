@@ -7,6 +7,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.netscope.watcher.domain.model.DownloadProgress
 import com.netscope.watcher.domain.model.NetworkFilter
+import com.netscope.watcher.domain.model.SavedUpdateApk
 import com.netscope.watcher.domain.model.SpeedUnit
 import com.netscope.watcher.domain.model.ThemeMode
 import com.netscope.watcher.domain.model.UpdateInfo
@@ -136,6 +137,8 @@ class AppUpdateCheckerTest {
         override suspend fun fetchLatestRelease(): UpdateInfo? = nextRelease
         override suspend fun downloadApk(info: UpdateInfo, onProgress: (DownloadProgress) -> Unit): File =
             throw UnsupportedOperationException()
+        override suspend fun findDownloadedApk(versionName: String, expectedSizeBytes: Long?): File? = null
+        override suspend fun findLatestDownloadedApk(): SavedUpdateApk? = null
     }
 
     private class FakePreferencesRepository : PreferencesRepository {
