@@ -173,6 +173,14 @@ class AccountingEngine @Inject constructor(
                     now = now
                 )
             }
+            val otherTransport = when (transportToFlush) {
+                TransportKind.WIFI -> TransportKind.MOBILE
+                TransportKind.MOBILE -> TransportKind.WIFI
+                null -> null
+            }
+            if (otherTransport != null) {
+                advanceBaselinesSilentlyLocked(otherTransport, now)
+            }
             networkDao.closeSession(openSession.id, now)
             recordDiagnostic(
                 now,
@@ -180,6 +188,11 @@ class AccountingEngine @Inject constructor(
                 "Closed session #${openSession.id} for ${currentOpenNetwork.networkName}",
                 currentOpenNetwork.id
             )
+        } else {
+            // Transitioning from offline (no open session): silently absorb any counter drift that occurred
+            // while Wi-Fi and Mobile Data were off so it is never dumped onto the newly connected network.
+            advanceBaselinesSilentlyLocked(TransportKind.WIFI, now)
+            advanceBaselinesSilentlyLocked(TransportKind.MOBILE, now)
         }
 
         // Step 3: Open session for the new active network (if connected).
@@ -256,43 +269,66 @@ class AccountingEngine @Inject constructor(
         val anchorMillis = stateDao.getState(KEY_ANCHOR_MILLIS)?.longValue ?: defaultAnchorMillis(now)
         val needsRollover = (now - anchorMillis) > ANCHOR_ROLLOVER_AGE_MS
 
-        // Determine where Wi-Fi and Mobile deltas since lastPoll belong:
-        val wifiTarget = resolveAttributionTargetLocked(
-            transportKind = TransportKind.WIFI,
-            currentDescriptor = currentDescriptor,
-            openSession = openSession,
-            openNetwork = openNetwork,
-            rebooted = rebooted,
-            longGap = longGap,
-            now = now
-        )
-        val mobileTarget = resolveAttributionTargetLocked(
-            transportKind = TransportKind.MOBILE,
-            currentDescriptor = currentDescriptor,
-            openSession = openSession,
-            openNetwork = openNetwork,
-            rebooted = rebooted,
-            longGap = longGap,
-            now = now
-        )
+        val isOfflineNow = !rebooted && !longGap && currentDescriptor == null && openSession == null
+        if (isOfflineNow) {
+            // Both Wi-Fi and Mobile Data are off: never record new traffic or create Unattributed Gap totals.
+            // Silently keep baselines synced so delayed/control-plane drift does not spike when reconnecting.
+            advanceBaselinesSilentlyLocked(TransportKind.WIFI, now)
+            advanceBaselinesSilentlyLocked(TransportKind.MOBILE, now)
+        } else {
+            val activeTransport = when {
+                rebooted || longGap -> null // Attribute both transports safely during gap/reboot reconciliation
+                currentDescriptor?.networkType == NetworkType.WIFI -> TransportKind.WIFI
+                currentDescriptor?.networkType == NetworkType.MOBILE -> TransportKind.MOBILE
+                openNetwork?.networkType == NetworkType.WIFI.name -> TransportKind.WIFI
+                openNetwork?.networkType == NetworkType.MOBILE.name -> TransportKind.MOBILE
+                else -> null
+            }
 
-        attributeTransportLocked(
-            transportKind = TransportKind.WIFI,
-            targetNetworkId = wifiTarget.networkId,
-            targetSessionId = wifiTarget.sessionId,
-            confidence = wifiTarget.confidence,
-            source = wifiTarget.source,
-            now = now
-        )
+            if (activeTransport == null || activeTransport == TransportKind.WIFI) {
+                val wifiTarget = resolveAttributionTargetLocked(
+                    transportKind = TransportKind.WIFI,
+                    currentDescriptor = currentDescriptor,
+                    openSession = openSession,
+                    openNetwork = openNetwork,
+                    rebooted = rebooted,
+                    longGap = longGap,
+                    now = now
+                )
+                attributeTransportLocked(
+                    transportKind = TransportKind.WIFI,
+                    targetNetworkId = wifiTarget.networkId,
+                    targetSessionId = wifiTarget.sessionId,
+                    confidence = wifiTarget.confidence,
+                    source = wifiTarget.source,
+                    now = now
+                )
+            } else {
+                advanceBaselinesSilentlyLocked(TransportKind.WIFI, now)
+            }
 
-        attributeTransportLocked(
-            transportKind = TransportKind.MOBILE,
-            targetNetworkId = mobileTarget.networkId,
-            targetSessionId = mobileTarget.sessionId,
-            confidence = mobileTarget.confidence,
-            source = mobileTarget.source,
-            now = now
-        )
+            if (activeTransport == null || activeTransport == TransportKind.MOBILE) {
+                val mobileTarget = resolveAttributionTargetLocked(
+                    transportKind = TransportKind.MOBILE,
+                    currentDescriptor = currentDescriptor,
+                    openSession = openSession,
+                    openNetwork = openNetwork,
+                    rebooted = rebooted,
+                    longGap = longGap,
+                    now = now
+                )
+                attributeTransportLocked(
+                    transportKind = TransportKind.MOBILE,
+                    targetNetworkId = mobileTarget.networkId,
+                    targetSessionId = mobileTarget.sessionId,
+                    confidence = mobileTarget.confidence,
+                    source = mobileTarget.source,
+                    now = now
+                )
+            } else {
+                advanceBaselinesSilentlyLocked(TransportKind.MOBILE, now)
+            }
+        }
 
         // Ensure an open session exists for the currently connected network after gap/reboot reconciliation.
         if (currentDescriptor != null && (openNetwork == null || openNetwork.stableIdentity != currentDescriptor.stableIdentity)) {
@@ -438,6 +474,40 @@ class AccountingEngine @Inject constructor(
             )
         }
         return true
+    }
+
+    /**
+     * Silently updates persisted baselines for [transportKind] without emitting any traffic
+     * snapshots, aggregates, or alerts. Used when a transport (or the entire device) is offline
+     * so stray OS/local/control-plane ticks are never counted as data usage.
+     */
+    private suspend fun advanceBaselinesSilentlyLocked(
+        transportKind: TransportKind,
+        now: Long
+    ) {
+        val anchor = stateDao.getState(KEY_ANCHOR_MILLIS)?.longValue ?: defaultAnchorMillis(now)
+        val query = statsCollector.queryUidSummary(transportKind, anchor, now)
+        if (!query.permissionGranted || query.errorMessage != null) return
+
+        val prevBaselines = loadBaselinesForTransport(transportKind, anchor)
+        val deltaResult = TrafficDeltaCalculator.computeDeltas(
+            transportKind = transportKind,
+            anchorMillis = anchor,
+            previousBaselines = prevBaselines,
+            currentCounters = query.countersByUid,
+            isInitialSeeding = true
+        )
+        val updatedStates = deltaResult.updatedBaselines.entries.map { (key, counter) ->
+            AccountingStateEntity(
+                key = cursorKey(key.transportKind, key.uid),
+                longValue = counter.rxBytes,
+                stringValue = "${counter.anchorMillis}:${counter.txBytes}",
+                updatedAt = now
+            )
+        }
+        if (updatedStates.isNotEmpty()) {
+            stateDao.upsertAll(updatedStates)
+        }
     }
 
     private suspend fun attributeTransportLocked(

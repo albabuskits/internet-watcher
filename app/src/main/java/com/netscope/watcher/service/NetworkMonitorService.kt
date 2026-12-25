@@ -230,7 +230,9 @@ class NetworkMonitorService : Service() {
                         }
                         // Delayed flush check to reconcile trailing kernel stats after a rapid SSID handoff
                         delay(4_000L)
-                        accountingEngine.pollNow()
+                        if (descriptor != null) {
+                            accountingEngine.pollNow()
+                        }
                         liveCoordinator.refreshActiveNetworkUsageNow()
                         if (preferencesRepository.liveNotificationEnabled.first()) {
                             postLiveNotification(preferencesRepository.speedUnit.first())

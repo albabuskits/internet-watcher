@@ -12,6 +12,7 @@ import com.netscope.watcher.domain.repository.AppUsageRepository
 import com.netscope.watcher.domain.model.SortOrder
 import com.netscope.watcher.engine.collector.ActiveNetworkProbe
 import com.netscope.watcher.engine.collector.SystemStatsCollector
+import com.netscope.watcher.engine.collector.TransportKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,8 +46,16 @@ class LiveMonitorCoordinator @Inject constructor(
 
     suspend fun sampleSpeedAndRefreshState(includeAppRefresh: Boolean = false) {
         val now = System.currentTimeMillis()
-        val sample = speedTracker.recordSample(statsCollector.readGlobalInterfaceSnapshot(now))
         val activeDescriptor = networkProbe.activeNetwork.value ?: networkProbe.refreshNow()
+        val activeTransport = when (activeDescriptor?.networkType) {
+            NetworkType.WIFI -> TransportKind.WIFI
+            NetworkType.MOBILE -> TransportKind.MOBILE
+            else -> null
+        }
+        val sample = speedTracker.recordSampleForTransport(
+            current = statsCollector.readGlobalInterfaceSnapshot(now),
+            activeTransport = activeTransport
+        )
         val openSession = networkDao.getLatestOpenSession()
         val openNetwork = openSession?.let { networkDao.getById(it.networkId) }
         val isOpenSessionForActive = openSession != null &&
@@ -130,6 +139,9 @@ class LiveMonitorCoordinator @Inject constructor(
     suspend fun refreshActiveNetworkUsageNow() {
         val now = System.currentTimeMillis()
         val activeDescriptor = networkProbe.activeNetwork.value ?: networkProbe.refreshNow()
+        if (activeDescriptor == null) {
+            speedTracker.reset()
+        }
         val openSession = networkDao.getLatestOpenSession()
         val openNetwork = openSession?.let { networkDao.getById(it.networkId) }
         val isOpenSessionForActive = openSession != null &&
@@ -159,6 +171,8 @@ class LiveMonitorCoordinator @Inject constructor(
             prev.copy(
                 activeNetwork = activeDescriptor,
                 activeSessionStartMillis = activeSessionStart,
+                downloadBytesPerSec = if (activeDescriptor == null) 0L else prev.downloadBytesPerSec,
+                uploadBytesPerSec = if (activeDescriptor == null) 0L else prev.uploadBytesPerSec,
                 activeNetworkSessionBytes = sessionBytes,
                 activeNetworkTodayBytes = activeToday,
                 activeNetworkTotalBytes = activeTotal,

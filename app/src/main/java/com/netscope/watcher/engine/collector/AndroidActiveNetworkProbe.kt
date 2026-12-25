@@ -174,10 +174,10 @@ class AndroidActiveNetworkProbe @Inject constructor(
     }
 
     private fun publishWifiCallbackIfRelevant(network: Network, wifiCaps: NetworkCapabilities) {
-        val activeNet = connectivityManager.activeNetwork
-        val activeCaps = activeNet?.let { connectivityManager.getNetworkCapabilities(it) }
+        if (!wifiCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return
+        val activeNet = connectivityManager.activeNetwork ?: return
+        val activeCaps = connectivityManager.getNetworkCapabilities(activeNet) ?: return
         val isActiveWifiOrUnderlyingVpn = activeNet == network ||
-            activeCaps == null ||
             activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
             activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
         if (isActiveWifiOrUnderlyingVpn) {
@@ -288,6 +288,11 @@ class AndroidActiveNetworkProbe @Inject constructor(
             findPhysicalUnderlyingNetwork() ?: (sourceNetwork to capabilities)
         } else {
             sourceNetwork to capabilities
+        }
+
+        // Only count real internet-capable Wi-Fi or cellular networks; ignore local-only / offline transports.
+        if (!physicalCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+            return null
         }
 
         val isMetered = !physicalCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)

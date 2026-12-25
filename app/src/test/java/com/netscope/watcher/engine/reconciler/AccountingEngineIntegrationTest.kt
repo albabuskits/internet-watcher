@@ -376,6 +376,67 @@ class AccountingEngineIntegrationTest {
         assertFalse(apps.isEmpty())
     }
 
+    @Test
+    fun `offline polls count zero bytes and absorb counter drift before reconnecting`() = runTest {
+        val ffra2 = wifiDescriptor("FFRA2", "aa:11:22:33:44:01")
+        fakeProbe.setNetwork(ffra2)
+        engine.pollNow()
+
+        fakeClock.advanceSeconds(30)
+        fakeStats.addWifiTraffic(uidYouTube, rx = 500_000L, tx = 50_000L)
+        engine.pollNow()
+
+        // Turn Wi-Fi and Mobile Data OFF
+        fakeClock.advanceSeconds(5)
+        fakeProbe.setNetwork(null)
+        engine.onNetworkChanged(null)
+
+        // Simulate stray OS / control-plane / local counter ticks while completely offline
+        fakeClock.advanceSeconds(30)
+        fakeStats.addWifiTraffic(uidYouTube, rx = 250_000L, tx = 25_000L)
+        fakeStats.addMobileTraffic(uidChrome, rx = 100_000L, tx = 10_000L)
+        engine.pollNow()
+
+        fakeClock.advanceSeconds(30)
+        fakeStats.addWifiTraffic(uidChrome, rx = 80_000L, tx = 5_000L)
+        engine.pollNow()
+
+        // Total must remain strictly 550_000 and no Unattributed bucket should be created!
+        val offlineNetworks = networkRepo.observeAllNetworks().first()
+        assertEquals(550_000L, offlineNetworks.sumOf { it.totalBytes })
+        assertTrue(offlineNetworks.none { it.isUnattributedBucket })
+
+        // Reconnect to Wi-Fi: stray offline drift must NOT be dumped onto FFRA2
+        fakeClock.advanceSeconds(10)
+        fakeProbe.setNetwork(ffra2)
+        engine.onNetworkChanged(ffra2)
+        engine.pollNow()
+        assertEquals(550_000L, networkRepo.observeAllNetworks().first().sumOf { it.totalBytes })
+
+        // Only genuinely new online traffic should be counted
+        fakeClock.advanceSeconds(30)
+        fakeStats.addWifiTraffic(uidYouTube, rx = 200_000L, tx = 0L)
+        engine.pollNow()
+        assertEquals(750_000L, networkRepo.observeAllNetworks().first().first { it.networkName == "FFRA2" }.totalBytes)
+    }
+
+    @Test
+    fun `inactive transport ticks while connected to wifi are not counted`() = runTest {
+        val ffra2 = wifiDescriptor("FFRA2", "aa:11:22:33:44:01")
+        fakeProbe.setNetwork(ffra2)
+        engine.pollNow()
+
+        // Mobile Data is off; simulate stray mobile IMS/carrier tick while on Wi-Fi
+        fakeClock.advanceSeconds(30)
+        fakeStats.addWifiTraffic(uidYouTube, rx = 300_000L, tx = 0L)
+        fakeStats.addMobileTraffic(uidChrome, rx = 120_000L, tx = 20_000L)
+        engine.pollNow()
+
+        val networks = networkRepo.observeAllNetworks().first()
+        assertEquals(300_000L, networks.sumOf { it.totalBytes })
+        assertTrue(networks.none { it.networkType == NetworkType.MOBILE })
+    }
+
     private class FakeSystemStatsCollector : SystemStatsCollector {
         var usageGranted = true
         val wifiCounters = LinkedHashMap<Int, UidTrafficCounter>()

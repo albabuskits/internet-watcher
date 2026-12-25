@@ -2,6 +2,7 @@ package com.netscope.watcher.domain.model
 
 import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.engine.collector.GlobalInterfaceSnapshot
+import com.netscope.watcher.engine.collector.TransportKind
 import com.netscope.watcher.engine.reconciler.SpeedTracker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -84,5 +85,43 @@ class DomainAndSpeedTest {
         val s2 = tracker.recordSample(GlobalInterfaceSnapshot(100L, 50L, 0L, 0L, 4_000L))
         assertEquals(0L, s2.downloadBytesPerSec)
         assertEquals(0L, s2.uploadBytesPerSec)
+
+        // Transport-aware tracking: offline always reports 0 and resets baseline
+        val tTracker = SpeedTracker()
+        assertEquals(
+            SpeedTracker.SpeedSample(0L, 0L),
+            tTracker.recordSampleForTransport(GlobalInterfaceSnapshot(10_000L, 5_000L, 2_000L, 1_000L, 1_000L), null)
+        )
+        // Seed Wi-Fi baseline
+        assertEquals(
+            SpeedTracker.SpeedSample(0L, 0L),
+            tTracker.recordSampleForTransport(GlobalInterfaceSnapshot(10_000L, 5_000L, 2_000L, 1_000L, 2_000L), TransportKind.WIFI)
+        )
+        // Mobile ticks while on Wi-Fi (+1000 rx, +500 tx) must NOT count as Wi-Fi speed; only Wi-Fi delta (+4000 rx, +1000 tx) counts
+        val wifiSample = tTracker.recordSampleForTransport(
+            GlobalInterfaceSnapshot(15_000L, 6_500L, 3_000L, 1_500L, 3_000L),
+            TransportKind.WIFI
+        )
+        assertEquals(4_000L, wifiSample.downloadBytesPerSec)
+        assertEquals(1_000L, wifiSample.uploadBytesPerSec)
+
+        // Switch to Mobile: first sample only re-seeds baseline
+        assertEquals(
+            SpeedTracker.SpeedSample(0L, 0L),
+            tTracker.recordSampleForTransport(GlobalInterfaceSnapshot(20_000L, 8_000L, 3_000L, 1_500L, 4_000L), TransportKind.MOBILE)
+        )
+        // Non-mobile ticks while on Mobile must NOT count; only mobile delta counts
+        val mobSample = tTracker.recordSampleForTransport(
+            GlobalInterfaceSnapshot(30_000L, 12_000L, 5_000L, 2_500L, 5_000L),
+            TransportKind.MOBILE
+        )
+        assertEquals(2_000L, mobSample.downloadBytesPerSec)
+        assertEquals(1_000L, mobSample.uploadBytesPerSec)
+
+        // Turn both off: immediately 0/0 even if global counters keep rising
+        assertEquals(
+            SpeedTracker.SpeedSample(0L, 0L),
+            tTracker.recordSampleForTransport(GlobalInterfaceSnapshot(50_000L, 20_000L, 8_000L, 4_000L, 6_000L), null)
+        )
     }
 }

@@ -199,73 +199,91 @@ class DashboardViewModel @Inject constructor(
                 )
             }
         }
+        var lastActiveTransport: TransportKind? = null
         while (currentCoroutineContext().isActive) {
             try {
                 if (!statsCollector.hasUsageStatsPermission()) {
                     emit(LiveAppsSnapshot(usageAccessGranted = false))
                 } else {
                     val now = System.currentTimeMillis()
-                    val anchor = liveAppTracker.currentAnchorMillis(now)
                     val activeType = liveMonitorCoordinator.liveState.value.activeNetwork?.networkType
-                    val transports = when (activeType) {
-                        NetworkType.WIFI -> listOf(TransportKind.WIFI)
-                        NetworkType.MOBILE -> listOf(TransportKind.MOBILE)
-                        else -> listOf(TransportKind.WIFI, TransportKind.MOBILE)
+                    val activeTransport = when (activeType) {
+                        NetworkType.WIFI -> TransportKind.WIFI
+                        NetworkType.MOBILE -> TransportKind.MOBILE
+                        else -> null
                     }
-                    var latestSamples = liveAppTracker.snapshotActive(now)
-                    for (transport in transports) {
-                        val query = statsCollector.queryUidSummary(transport, anchor, now)
+                    if (activeTransport == null) {
+                        // Both Wi-Fi and Mobile Data are off: never count or display live app speeds.
+                        if (lastActiveTransport != null) {
+                            liveAppTracker.reset()
+                            lastActiveTransport = null
+                        }
+                        emit(
+                            LiveAppsSnapshot(
+                                apps = emptyList(),
+                                usageAccessGranted = true,
+                                lastUpdatedMillis = now
+                            )
+                        )
+                    } else {
+                        if (lastActiveTransport != activeTransport) {
+                            liveAppTracker.reset()
+                            lastActiveTransport = activeTransport
+                        }
+                        val anchor = liveAppTracker.currentAnchorMillis(now)
+                        var latestSamples = liveAppTracker.snapshotActive(now)
+                        val query = statsCollector.queryUidSummary(activeTransport, anchor, now)
                         if (query.permissionGranted && query.errorMessage == null) {
-                            latestSamples = liveAppTracker.recordSample(transport, now, query.countersByUid)
+                            latestSamples = liveAppTracker.recordSample(activeTransport, now, query.countersByUid)
                         }
-                    }
 
-                    val liveApps = latestSamples.map { sample ->
-                        val cached = uidMetaCache[sample.uid]
-                        val meta = if (cached == null || cached.appId == null) {
-                            val dbApp = runCatching { appDao.getByUid(sample.uid) }.getOrNull()
-                            if (dbApp != null) {
-                                CachedUidMeta(
-                                    appId = dbApp.id,
-                                    packageName = dbApp.packageName,
-                                    applicationName = dbApp.applicationName,
-                                    isSystemApp = dbApp.isSystemApp
-                                ).also { uidMetaCache[sample.uid] = it }
-                            } else if (cached != null) {
-                                cached
+                        val liveApps = latestSamples.map { sample ->
+                            val cached = uidMetaCache[sample.uid]
+                            val meta = if (cached == null || cached.appId == null) {
+                                val dbApp = runCatching { appDao.getByUid(sample.uid) }.getOrNull()
+                                if (dbApp != null) {
+                                    CachedUidMeta(
+                                        appId = dbApp.id,
+                                        packageName = dbApp.packageName,
+                                        applicationName = dbApp.applicationName,
+                                        isSystemApp = dbApp.isSystemApp
+                                    ).also { uidMetaCache[sample.uid] = it }
+                                } else if (cached != null) {
+                                    cached
+                                } else {
+                                    val resolved = installedAppsProvider.resolveUid(sample.uid)
+                                    CachedUidMeta(
+                                        appId = null,
+                                        packageName = resolved.primaryPackageName,
+                                        applicationName = resolved.displayName,
+                                        isSystemApp = resolved.isSystemApp
+                                    ).also { uidMetaCache[sample.uid] = it }
+                                }
                             } else {
-                                val resolved = installedAppsProvider.resolveUid(sample.uid)
-                                CachedUidMeta(
-                                    appId = null,
-                                    packageName = resolved.primaryPackageName,
-                                    applicationName = resolved.displayName,
-                                    isSystemApp = resolved.isSystemApp
-                                ).also { uidMetaCache[sample.uid] = it }
+                                cached
                             }
-                        } else {
-                            cached
+                            LiveAppTraffic(
+                                uid = sample.uid,
+                                appId = meta.appId,
+                                packageName = meta.packageName,
+                                applicationName = meta.applicationName,
+                                isSystemApp = meta.isSystemApp,
+                                downloadBytesPerSec = sample.downloadBytesPerSec,
+                                uploadBytesPerSec = sample.uploadBytesPerSec,
+                                momentRxBytes = sample.momentRxBytes,
+                                momentTxBytes = sample.momentTxBytes,
+                                lastActivityMillis = sample.lastActivityMillis,
+                                isCurrentlyActive = sample.isCurrentlyActive
+                            )
                         }
-                        LiveAppTraffic(
-                            uid = sample.uid,
-                            appId = meta.appId,
-                            packageName = meta.packageName,
-                            applicationName = meta.applicationName,
-                            isSystemApp = meta.isSystemApp,
-                            downloadBytesPerSec = sample.downloadBytesPerSec,
-                            uploadBytesPerSec = sample.uploadBytesPerSec,
-                            momentRxBytes = sample.momentRxBytes,
-                            momentTxBytes = sample.momentTxBytes,
-                            lastActivityMillis = sample.lastActivityMillis,
-                            isCurrentlyActive = sample.isCurrentlyActive
+                        emit(
+                            LiveAppsSnapshot(
+                                apps = liveApps,
+                                usageAccessGranted = true,
+                                lastUpdatedMillis = now
+                            )
                         )
                     }
-                    emit(
-                        LiveAppsSnapshot(
-                            apps = liveApps,
-                            usageAccessGranted = true,
-                            lastUpdatedMillis = now
-                        )
-                    )
                 }
             } catch (e: CancellationException) {
                 throw e

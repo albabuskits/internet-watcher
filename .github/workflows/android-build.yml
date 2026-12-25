@@ -118,8 +118,10 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Restores the live status bar speed/detail notification automatically after device reboot or app update, when monitoring was enabled."
-            echo "- Keeps the existing onboarding/notification-permission checks before restarting the monitor service."
+            echo "- Fixed phantom data counting when Wi-Fi and Mobile Data are off: offline polls write 0 bytes, live speeds show 0 B/s, Live Apps Now clears cleanly, and inactive transport ticks are absorbed silently without spiking on reconnect."
+            echo "- Hardened active network detection (ignores stale Wi-Fi callbacks when offline and requires internet capability) and transport-isolated live speeds (Wi-Fi vs Mobile)."
+            echo "- Improved BootCompletedReceiver to use Hilt injection, support QUICKBOOT_POWERON, and restore the firewall VPN if enabled."
+            echo "- Includes all v1.14.2 improvements. All existing database history is preserved untouched."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then

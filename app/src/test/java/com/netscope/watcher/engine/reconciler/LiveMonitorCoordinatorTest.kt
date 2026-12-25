@@ -43,6 +43,7 @@ class LiveMonitorCoordinatorTest {
 
     private lateinit var db: NetScopeDatabase
     private lateinit var fakeProbe: StubActiveNetworkProbe
+    private lateinit var fakeStats: StubSystemStatsCollector
     private lateinit var coordinator: LiveMonitorCoordinator
     private lateinit var notificationManager: NetScopeNotificationManager
     private var appId: Long = 0L
@@ -54,7 +55,7 @@ class LiveMonitorCoordinatorTest {
             .allowMainThreadQueries()
             .build()
         fakeProbe = StubActiveNetworkProbe()
-        val fakeStats = StubSystemStatsCollector()
+        fakeStats = StubSystemStatsCollector()
         val usageRepo = AppUsageRepositoryImpl(db.appDao(), db.trafficDao(), fakeStats)
         coordinator = LiveMonitorCoordinator(
             statsCollector = fakeStats,
@@ -338,6 +339,20 @@ class LiveMonitorCoordinatorTest {
         assertTrue(discBigText.contains("No active network"))
     }
 
+    @Test
+    fun `emits zero speed when disconnected even if global interface counters keep rising`() = runTest {
+        fakeProbe.emit(null)
+        fakeStats.nextSnapshot = GlobalInterfaceSnapshot(10_000L, 5_000L, 1_000L, 500L, 1_000L)
+        coordinator.sampleSpeedAndRefreshState(includeAppRefresh = false)
+        assertEquals(0L, coordinator.liveState.value.downloadBytesPerSec)
+        assertEquals(0L, coordinator.liveState.value.uploadBytesPerSec)
+
+        fakeStats.nextSnapshot = GlobalInterfaceSnapshot(500_000L, 250_000L, 50_000L, 25_000L, 2_000L)
+        coordinator.sampleSpeedAndRefreshState(includeAppRefresh = false)
+        assertEquals(0L, coordinator.liveState.value.downloadBytesPerSec)
+        assertEquals(0L, coordinator.liveState.value.uploadBytesPerSec)
+    }
+
     private class StubActiveNetworkProbe : ActiveNetworkProbe {
         private val flow = MutableStateFlow<ActiveNetworkDescriptor?>(null)
         override val activeNetwork: StateFlow<ActiveNetworkDescriptor?> = flow
@@ -353,6 +368,7 @@ class LiveMonitorCoordinatorTest {
     }
 
     private class StubSystemStatsCollector : SystemStatsCollector {
+        var nextSnapshot: GlobalInterfaceSnapshot? = null
         override fun hasUsageStatsPermission(): Boolean = true
         override fun queryUidSummary(
             transportKind: TransportKind,
@@ -371,7 +387,7 @@ class LiveMonitorCoordinatorTest {
             endMillis: Long
         ): Pair<Long, Long>? = 0L to 0L
         override fun readGlobalInterfaceSnapshot(nowMillis: Long): GlobalInterfaceSnapshot =
-            GlobalInterfaceSnapshot(
+            nextSnapshot ?: GlobalInterfaceSnapshot(
                 totalRxBytes = 0L,
                 totalTxBytes = 0L,
                 mobileRxBytes = 0L,
