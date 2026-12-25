@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -65,7 +66,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -84,13 +88,20 @@ import com.netscope.watcher.domain.util.ByteFormatter
 import com.netscope.watcher.domain.util.FirewallPackages
 import com.netscope.watcher.ui.components.AppIconImage
 import com.netscope.watcher.ui.components.ConfidenceBadge
-import com.netscope.watcher.ui.components.LiveSpeedSparklineChart
+import com.netscope.watcher.ui.components.LivePinBarGraphCard
+import com.netscope.watcher.ui.components.LivePinBarMath
 import com.netscope.watcher.ui.components.NetHairlineDivider
 import com.netscope.watcher.ui.components.NetHeroCard
 import com.netscope.watcher.ui.components.NetIconBadge
 import com.netscope.watcher.ui.components.NetSectionHeader
 import com.netscope.watcher.ui.components.NetSurfaceCard
 import com.netscope.watcher.ui.components.NetworkSelectorBar
+import com.netscope.watcher.ui.components.PinDownloadCyan
+import com.netscope.watcher.ui.components.PinDownloadCyanTextDark
+import com.netscope.watcher.ui.components.PinDownloadCyanTextLight
+import com.netscope.watcher.ui.components.PinUploadLime
+import com.netscope.watcher.ui.components.PinUploadLimeTextDark
+import com.netscope.watcher.ui.components.PinUploadLimeTextLight
 import com.netscope.watcher.ui.components.ProportionalSplitBar
 import com.netscope.watcher.ui.components.StatusPill
 import com.netscope.watcher.ui.components.TrafficTimelineVicoChart
@@ -112,6 +123,8 @@ fun DashboardScreen(
     onOpenNetworkDetails: (Long) -> Unit,
     onOpenAppsTab: () -> Unit = {},
     onOpenPermissionsSetup: () -> Unit = {},
+    onOpenLiveGraph: (Long) -> Unit = {},
+    onOpenLimits: () -> Unit = {},
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -392,7 +405,39 @@ fun DashboardScreen(
             }
         }
 
-        // Merged Live Controls & Sparkline Card
+        // GlassWire-inspired Live Pin-Bar Graph with floating app bubbles & date switcher
+        item {
+            val graphBubbles = remember(
+                state.isGraphDateToday,
+                state.selectedGraphHour,
+                state.liveApps,
+                state.selectedHourTopApps
+            ) {
+                if (state.isGraphDateToday && state.selectedGraphHour == null && state.liveApps.isNotEmpty()) {
+                    LivePinBarMath.buildBubblesFromLiveApps(state.liveApps, maxCount = 4)
+                } else {
+                    LivePinBarMath.buildBubblesFromSummaries(state.selectedHourTopApps, maxCount = 4)
+                }
+            }
+            LivePinBarGraphCard(
+                selectedDate = state.selectedGraphDate,
+                isToday = state.isGraphDateToday,
+                hourlyPoints = state.hourlyGraphPoints,
+                bubbles = graphBubbles,
+                selectedHour = state.selectedGraphHour,
+                alertCount = state.activeAlertCount,
+                onPrevDay = { viewModel.shiftGraphDate(-1) },
+                onNextDay = { viewModel.shiftGraphDate(1) },
+                onResetToday = viewModel::resetGraphDateToToday,
+                onSelectHour = viewModel::selectGraphHour,
+                onOpenAppDetails = onOpenAppDetails,
+                onBellClick = onOpenLimits,
+                onExpandClick = { onOpenLiveGraph(state.selectedGraphDate.toEpochDay()) },
+                chartHeight = 220.dp
+            )
+        }
+
+        // Live Monitor & Firewall Controls
         item {
             val isRunning = state.liveState.isMonitoringServiceRunning
             NetSurfaceCard {
@@ -499,14 +544,6 @@ fun DashboardScreen(
                                 Text(text, style = MaterialTheme.typography.labelMedium)
                             },
                             modifier = Modifier.netScopeFocusRing(RoundedCornerShape(12.dp))
-                        )
-                    }
-
-                    if (state.liveState.recentSpeedHistory.size >= 2) {
-                        NetHairlineDivider()
-                        LiveSpeedSparklineChart(
-                            speedHistory = state.liveState.recentSpeedHistory,
-                            speedUnit = state.speedUnit
                         )
                     }
                 }
@@ -976,6 +1013,7 @@ private fun LiveAppsNowCard(
             rowState.scrollToItem(0)
         }
     }
+
     val pulseTransition = rememberInfiniteTransition(label = "liveAppsPulse")
     val pulseAlpha by pulseTransition.animateFloat(
         initialValue = 0.35f,
@@ -986,178 +1024,190 @@ private fun LiveAppsNowCard(
         ),
         label = "liveDotAlpha"
     )
-    val dotColor = if (activeCount > 0) EmeraldUpload else CyanDownload
 
-    NetSurfaceCard {
-        Column(
-            modifier = Modifier.padding(vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+    // GlassWire-inspired live graph palette: light cyan canvas, white floating pills,
+    // cyan download values and lime upload values.
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val canvasTopColor = if (isLight) Color(0xFFEAF8FC) else Color(0xFF0C1824)
+    val canvasBottomColor = if (isLight) Color(0xFFF6FCFE) else Color(0xFF102030)
+    val cardBorderColor = if (isLight) Color(0xFFCDE9F0) else Color(0xFF20384D)
+    val headerTitleColor = if (isLight) Color(0xFF476F7D) else Color(0xFFE2EEF5)
+    val headerMutedColor = if (isLight) Color(0xFF6B93A1) else Color(0xFF8AA8BA)
+    val dlColor = if (isLight) PinDownloadCyanTextLight else PinDownloadCyanTextDark
+    val ulColor = if (isLight) PinUploadLimeTextLight else PinUploadLimeTextDark
+    val dotColor = if (activeCount > 0) PinUploadLime else PinDownloadCyan
+    val cardShape = RoundedCornerShape(22.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(Brush.verticalGradient(listOf(canvasTopColor, canvasBottomColor)))
+            .border(1.dp, cardBorderColor, cardShape)
+            .padding(vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(dotColor.copy(alpha = if (usageAccessGranted) pulseAlpha else 0.4f))
-                        )
-                        Text(
-                            text = "Live Apps Now",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        if (liveApps.isNotEmpty()) {
-                            StatusPill(
-                                label = liveApps.size.toString(),
-                                color = if (activeCount > 0) EmeraldUpload else MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                    Text(
-                        text = "Instant speed & last 60s • refreshes every 2s",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(dotColor.copy(alpha = if (usageAccessGranted) pulseAlpha else 0.4f))
                     )
+                    Text(
+                        text = "Live Apps Now",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = headerTitleColor
+                    )
+                    if (liveApps.isNotEmpty()) {
+                        StatusPill(
+                            label = liveApps.size.toString(),
+                            color = if (activeCount > 0) PinUploadLime else PinDownloadCyan
+                        )
+                    }
                 }
-                if (liveApps.size > 3) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (!expandedGrid && !pinnedToStart) {
-                            Text(
-                                text = "Top",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = EmeraldUpload,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(EmeraldUpload.copy(alpha = 0.14f))
-                                    .clickable {
-                                        coroutineScope.launch {
-                                            rowState.animateScrollToItem(0)
-                                        }
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
+                Text(
+                    text = "Instant speed & last 60s • refreshes every 2s",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = headerMutedColor
+                )
+            }
+            if (liveApps.size > 3) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!expandedGrid && !pinnedToStart) {
                         Text(
-                            text = if (expandedGrid) "Row" else "All (${liveApps.size})",
+                            text = "Top",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = ulColor,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                .clickable { expandedGrid = !expandedGrid }
+                                .background(ulColor.copy(alpha = 0.14f))
+                                .clickable {
+                                    coroutineScope.launch {
+                                        rowState.animateScrollToItem(0)
+                                    }
+                                }
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Text(
+                        text = if (expandedGrid) "Row" else "All (${liveApps.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = dlColor,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(dlColor.copy(alpha = 0.12f))
+                            .clickable { expandedGrid = !expandedGrid }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
+
+        when {
+            !usageAccessGranted -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Grant Usage Access so NetScope can show which apps are using the internet right now.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = headerMutedColor
+                    )
+                    TextButton(
+                        onClick = onOpenPermissionsSetup,
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                    ) {
+                        Text("Grant Usage Access")
+                    }
+                }
+            }
+            liveApps.isEmpty() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (deviceHasLiveTraffic) {
+                            "Live traffic detected — waiting for Android per-app counter update…"
+                        } else {
+                            "Listening for apps using the internet… Icons, DL/UL speed, and moment usage appear here automatically."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = headerMutedColor
+                    )
+                    if (deviceHasLiveTraffic) {
+                        LinearProgressIndicator(
+                            color = PinDownloadCyan,
+                            trackColor = cardBorderColor,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
                         )
                     }
                 }
             }
-
-            when {
-                !usageAccessGranted -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Grant Usage Access so NetScope can show which apps are using the internet right now.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+            expandedGrid -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    liveApps.forEach { app ->
+                        LiveAppBubblePill(
+                            app = app,
+                            speedUnit = speedUnit,
+                            isLight = isLight,
+                            dlColor = dlColor,
+                            ulColor = ulColor,
+                            expanded = true,
+                            onClick = { app.appId?.let(onOpenAppDetails) },
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        TextButton(
-                            onClick = onOpenPermissionsSetup,
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                        ) {
-                            Text("Grant Usage Access")
-                        }
                     }
                 }
-                liveApps.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = if (deviceHasLiveTraffic) {
-                                "Live traffic detected — waiting for Android per-app counter update…"
-                            } else {
-                                "Listening for apps using the internet… Icons, DL/UL speed, and moment usage appear here automatically."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            else -> {
+                LazyRow(
+                    state = rowState,
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(items = liveApps, key = { it.uid }) { app ->
+                        LiveAppBubblePill(
+                            app = app,
+                            speedUnit = speedUnit,
+                            isLight = isLight,
+                            dlColor = dlColor,
+                            ulColor = ulColor,
+                            expanded = false,
+                            onClick = { app.appId?.let(onOpenAppDetails) },
+                            modifier = Modifier.animateItem()
                         )
-                        if (deviceHasLiveTraffic) {
-                            LinearProgressIndicator(
-                                color = CyanDownload,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(3.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                            )
-                        }
-                    }
-                }
-                expandedGrid -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        liveApps.chunked(3).forEach { rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                rowItems.forEach { app ->
-                                    LiveAppTile(
-                                        app = app,
-                                        speedUnit = speedUnit,
-                                        onClick = { app.appId?.let(onOpenAppDetails) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                repeat(3 - rowItems.size) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
-                else -> {
-                    LazyRow(
-                        state = rowState,
-                        contentPadding = PaddingValues(horizontal = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(items = liveApps, key = { it.uid }) { app ->
-                            LiveAppTile(
-                                app = app,
-                                speedUnit = speedUnit,
-                                onClick = { app.appId?.let(onOpenAppDetails) },
-                                modifier = Modifier
-                                    .width(108.dp)
-                                    .animateItem()
-                            )
-                        }
                     }
                 }
             }
@@ -1166,99 +1216,147 @@ private fun LiveAppsNowCard(
 }
 
 @Composable
-private fun LiveAppTile(
+private fun LiveAppBubblePill(
     app: LiveAppTraffic,
     speedUnit: SpeedUnit,
+    isLight: Boolean,
+    dlColor: Color,
+    ulColor: Color,
+    expanded: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tileShape = RoundedCornerShape(16.dp)
-    val borderColor = if (app.isCurrentlyActive) {
-        CyanDownload.copy(alpha = 0.32f)
-    } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-    }
-    val dlColor = if (app.downloadBytesPerSec > 0L) CyanDownload else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-    val ulColor = if (app.uploadBytesPerSec > 0L) EmeraldUpload else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    val shape = RoundedCornerShape(50)
+    val pillBg = if (isLight) Color.White else Color(0xFF192A3D)
+    val nameColor = if (isLight) Color(0xFF476F7D) else Color(0xFFE2EEF5)
+    val mutedColor = if (isLight) Color(0xFF7CA3B0) else Color(0xFF8AA8BA)
+    val dominantUpload = app.uploadBytesPerSec > app.downloadBytesPerSec && app.uploadBytesPerSec > 0L
+    val accent = if (dominantUpload) ulColor else dlColor
+    val borderColor = if (isLight) Color(0xFFDCEEF4) else accent.copy(alpha = 0.28f)
+    val hasDl = app.downloadBytesPerSec > 0L
+    val hasUl = app.uploadBytesPerSec > 0L
 
-    Column(
+    Row(
         modifier = modifier
-            .clip(tileShape)
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
-            .border(1.dp, borderColor, tileShape)
-            .netScopeFocusRing(tileShape)
+            .shadow(
+                elevation = if (isLight) 4.dp else 6.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = 0.12f),
+                spotColor = Color.Black.copy(alpha = 0.16f)
+            )
+            .clip(shape)
+            .background(pillBg)
+            .border(0.8.dp, borderColor, shape)
+            .netScopeFocusRing(shape)
             .clickable(enabled = app.appId != null, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(
+                horizontal = if (expanded) 12.dp else 9.dp,
+                vertical = if (expanded) 8.dp else 7.dp
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (expanded) 10.dp else 7.dp)
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
             AppIconImage(
                 packageName = app.packageName,
                 contentDescription = app.applicationName,
-                size = 42.dp
+                size = if (expanded) 30.dp else 22.dp
             )
             if (app.isCurrentlyActive) {
                 Box(
                     modifier = Modifier
-                        .size(10.dp)
+                        .size(if (expanded) 10.dp else 8.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.background)
+                        .background(pillBg)
                         .padding(1.5.dp)
                         .clip(CircleShape)
-                        .background(EmeraldUpload)
+                        .background(PinUploadLime)
                 )
             }
         }
-        Text(
-            text = app.applicationName,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.dp)
-        ) {
-            Text(
-                text = "↓ ${formatCompactLiveSpeed(app.downloadBytesPerSec, speedUnit)}",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                fontWeight = if (app.downloadBytesPerSec > 0L) FontWeight.SemiBold else FontWeight.Normal,
-                color = dlColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "↑ ${formatCompactLiveSpeed(app.uploadBytesPerSec, speedUnit)}",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                fontWeight = if (app.uploadBytesPerSec > 0L) FontWeight.SemiBold else FontWeight.Normal,
-                color = ulColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        if (expanded) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = app.applicationName,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = nameColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Moment ${formatCompactBytes(app.momentTotalBytes)}  •  ↓${formatCompactBytes(app.momentRxBytes)} ↑${formatCompactBytes(app.momentTxBytes)}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = mutedColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = "↓ ${formatCompactLiveSpeed(app.downloadBytesPerSec, speedUnit)}",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = if (hasDl) dlColor else mutedColor.copy(alpha = 0.6f),
+                    maxLines = 1
+                )
+                Text(
+                    text = "↑ ${formatCompactLiveSpeed(app.uploadBytesPerSec, speedUnit)}",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = if (hasUl) ulColor else mutedColor.copy(alpha = 0.6f),
+                    maxLines = 1
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = app.applicationName,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = nameColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 96.dp)
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "↓ ${formatCompactLiveSpeed(app.downloadBytesPerSec, speedUnit)}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = if (hasDl) dlColor else mutedColor.copy(alpha = 0.6f),
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "↑ ${formatCompactLiveSpeed(app.uploadBytesPerSec, speedUnit)}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = if (hasUl) ulColor else mutedColor.copy(alpha = 0.6f),
+                        maxLines = 1
+                    )
+                }
+            }
         }
-        NetHairlineDivider()
-        Text(
-            text = formatCompactBytes(app.momentTotalBytes),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = "↓${formatCompactBytes(app.momentRxBytes)} ↑${formatCompactBytes(app.momentTxBytes)}",
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
+
 
 private fun formatCompactLiveSpeed(bytesPerSecond: Long, speedUnit: SpeedUnit): String {
     if (bytesPerSecond <= 0L) {

@@ -53,6 +53,7 @@ import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.screens.appdetails.AppDetailsScreen
 import com.netscope.watcher.ui.screens.apps.AppsScreen
 import com.netscope.watcher.ui.screens.dashboard.DashboardScreen
+import com.netscope.watcher.ui.screens.livegraph.LiveGraphScreen
 import com.netscope.watcher.ui.screens.networks.NetworkDetailScreen
 import com.netscope.watcher.ui.screens.networks.NetworksScreen
 import com.netscope.watcher.ui.screens.onboarding.OnboardingScreen
@@ -73,11 +74,14 @@ enum class TopDestination(
 object Routes {
     const val ONBOARDING = "onboarding"
     const val STATS = "stats"
+    const val LIVE_GRAPH = "live_graph?epochDay={epochDay}"
     const val APP_DETAILS = "app_details/{appId}"
     const val NETWORK_DETAILS = "network_details/{networkId}"
 
     fun appDetails(appId: Long) = "app_details/$appId"
     fun networkDetails(networkId: Long) = "network_details/$networkId"
+    fun liveGraph(epochDay: Long? = null) =
+        if (epochDay != null) "live_graph?epochDay=$epochDay" else "live_graph?epochDay=-1"
 }
 
 private val AdaptiveContentMaxWidth = 1040.dp
@@ -261,7 +265,25 @@ fun NetScopeRootNav(
                             onOpenAppDetails = { appId -> navController.navigate(Routes.appDetails(appId)) },
                             onOpenNetworkDetails = { netId -> navController.navigate(Routes.networkDetails(netId)) },
                             onOpenAppsTab = { navigateToTopLevel(TopDestination.Apps) },
-                            onOpenPermissionsSetup = { navController.navigate(Routes.ONBOARDING) }
+                            onOpenPermissionsSetup = { navController.navigate(Routes.ONBOARDING) },
+                            onOpenLiveGraph = { epochDay -> navController.navigate(Routes.liveGraph(epochDay)) },
+                            onOpenLimits = { navigateToTopLevel(TopDestination.Settings) }
+                        )
+                    }
+
+                    composable(
+                        route = Routes.LIVE_GRAPH,
+                        arguments = listOf(
+                            navArgument("epochDay") {
+                                type = NavType.LongType
+                                defaultValue = -1L
+                            }
+                        )
+                    ) {
+                        LiveGraphScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenAppDetails = { appId -> navController.navigate(Routes.appDetails(appId)) },
+                            onOpenLimits = { navigateToTopLevel(TopDestination.Settings) }
                         )
                     }
 

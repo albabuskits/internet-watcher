@@ -1,0 +1,101 @@
+package com.netscope.watcher.ui.components
+
+import com.netscope.watcher.domain.model.AppRecord
+import com.netscope.watcher.domain.model.AppUsageSummary
+import com.netscope.watcher.domain.model.ConfidenceLevel
+import com.netscope.watcher.domain.model.LiveAppTraffic
+import com.netscope.watcher.domain.model.TimeSeriesUsagePoint
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+
+class LivePinBarMathTest {
+
+    private val zone = ZoneId.of("UTC")
+    private val dec25 = LocalDate.of(2026, 12, 25)
+
+    @Test
+    fun `formats header, axis and hour range labels cleanly`() {
+        assertEquals("25 December", LivePinBarMath.formatHeaderDateLabel(dec25))
+        assertEquals("25 Dec", LivePinBarMath.formatAxisDateLabel(dec25))
+        assertEquals("6:00 PM – 6:59 PM", LivePinBarMath.formatHourRangeLabel(18))
+    }
+
+    @Test
+    fun `normalizeTo24Hours fills missing hours and aggregates duplicates`() {
+        val h6a = dec25.atTime(6, 10).atZone(zone).toInstant().toEpochMilli()
+        val h6b = dec25.atTime(6, 45).atZone(zone).toInstant().toEpochMilli()
+        val h18 = dec25.atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+        val points = LivePinBarMath.normalizeTo24Hours(
+            points = listOf(
+                TimeSeriesUsagePoint(h6a, "06", 100L, 20L),
+                TimeSeriesUsagePoint(h6b, "06", 50L, 30L),
+                TimeSeriesUsagePoint(h18, "18", 200L, 50L)
+            ),
+            date = dec25,
+            zone = zone
+        )
+
+        assertEquals(24, points.size)
+        assertEquals(150L, points[6].receivedBytes)
+        assertEquals(50L, points[6].transmittedBytes)
+        assertEquals(250L, points[18].totalBytes)
+        assertEquals(0L, points[12].totalBytes)
+        assertEquals(18, LivePinBarMath.findPeakHourIndex(points))
+    }
+
+    @Test
+    fun `findPeakHourIndex returns null when all hours are zero`() {
+        val empty = LivePinBarMath.normalizeTo24Hours(emptyList(), dec25, zone)
+        assertNull(LivePinBarMath.findPeakHourIndex(empty))
+    }
+
+    @Test
+    fun `buildBubblesFromLiveApps classifies download vs upload dominance and limits count`() {
+        val apps = listOf(
+            LiveAppTraffic(1, 10L, "com.a", "AppA", false, 500L, 100L, 10_000L, 2_000L, 1L, true),
+            LiveAppTraffic(2, 11L, "com.b", "AppB", false, 100L, 800L, 200L, 14_000L, 1L, true),
+            LiveAppTraffic(3, 12L, "com.c", "AppC", false, 0L, 0L, 0L, 0L, 0L, false),
+            LiveAppTraffic(4, 13L, "com.d", "AppD", false, 50L, 10L, 572L, 0L, 1L, true),
+            LiveAppTraffic(5, 14L, "com.e", "AppE", false, 10L, 5L, 100L, 10L, 1L, true),
+            LiveAppTraffic(6, 15L, "com.f", "AppF", false, 5L, 1L, 50L, 1L, 1L, true)
+        )
+        val bubbles = LivePinBarMath.buildBubblesFromLiveApps(apps, maxCount = 4)
+        assertEquals(4, bubbles.size)
+        assertFalse(bubbles[0].isUploadDominant)
+        assertEquals(12_000L, bubbles[0].bytes)
+        assertTrue(bubbles[1].isUploadDominant)
+        assertEquals(14_200L, bubbles[1].bytes)
+    }
+
+    @Test
+    fun `buildBubblesFromSummaries sorts descending and skips zero rows`() {
+        val mk: (Long, String, Long, Long) -> AppUsageSummary = { id, pkg, rx, tx ->
+            AppUsageSummary(
+                app = AppRecord(id, id.toInt(), pkg, pkg, false, false, emptyList(), 0L),
+                receivedBytes = rx,
+                transmittedBytes = tx,
+                wifiBytes = rx + tx,
+                mobileBytes = 0L,
+                primaryConfidence = ConfidenceLevel.EXACT_SESSION
+            )
+        }
+        val bubbles = LivePinBarMath.buildBubblesFromSummaries(
+            listOf(
+                mk(1L, "com.zero", 0L, 0L),
+                mk(2L, "com.small", 500L, 100L),
+                mk(3L, "com.big", 200L, 900L)
+            ),
+            maxCount = 3
+        )
+        assertEquals(2, bubbles.size)
+        assertEquals("com.big", bubbles[0].packageName)
+        assertTrue(bubbles[0].isUploadDominant)
+        assertEquals("com.small", bubbles[1].packageName)
+        assertFalse(bubbles[1].isUploadDominant)
+    }
+}
