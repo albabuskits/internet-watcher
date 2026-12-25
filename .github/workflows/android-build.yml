@@ -118,10 +118,10 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- New GlassWire-style Live Graph screen with cyan/lime pin bars, hourly breakdown, peak marker, and floating per-app bubbles."
-            echo "- Redesigned Live Apps Now card: light-cyan canvas, white rounded pill bubbles, cyan download and lime upload speeds, plus an expanded full-width app list."
-            echo "- Added live graph math unit tests covering hourly normalization and bubble selection."
-            echo "- Includes all v1.14.3 improvements. All existing database history is preserved untouched."
+            echo "- Live Graph bubbles now show only apps actively using the internet right now, with their current-moment data usage."
+            echo "- Apps disappear from the graph as soon as they stop transferring data, and the next active apps move forward."
+            echo "- Bubble order follows live speed so the busiest app stays closest to the current bar; historical hour/day bubbles remain when browsing past hours or dates."
+            echo "- Includes all v1.14.4 improvements. All existing database history is preserved untouched."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then

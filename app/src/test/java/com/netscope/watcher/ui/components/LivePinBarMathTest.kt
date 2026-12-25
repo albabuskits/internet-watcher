@@ -55,21 +55,27 @@ class LivePinBarMathTest {
     }
 
     @Test
-    fun `buildBubblesFromLiveApps classifies download vs upload dominance and limits count`() {
+    fun `buildBubblesFromLiveApps keeps only active apps, sorts by live speed and limits count`() {
         val apps = listOf(
             LiveAppTraffic(1, 10L, "com.a", "AppA", false, 500L, 100L, 10_000L, 2_000L, 1L, true),
             LiveAppTraffic(2, 11L, "com.b", "AppB", false, 100L, 800L, 200L, 14_000L, 1L, true),
             LiveAppTraffic(3, 12L, "com.c", "AppC", false, 0L, 0L, 0L, 0L, 0L, false),
             LiveAppTraffic(4, 13L, "com.d", "AppD", false, 50L, 10L, 572L, 0L, 1L, true),
             LiveAppTraffic(5, 14L, "com.e", "AppE", false, 10L, 5L, 100L, 10L, 1L, true),
-            LiveAppTraffic(6, 15L, "com.f", "AppF", false, 5L, 1L, 50L, 1L, 1L, true)
+            LiveAppTraffic(6, 15L, "com.f", "AppF", false, 5L, 1L, 50L, 1L, 1L, true),
+            // Recently stopped app: still has moment bytes in the rolling window but must disappear.
+            LiveAppTraffic(7, 16L, "com.g", "AppG", false, 0L, 0L, 5_000L, 4_000L, 1L, false)
         )
         val bubbles = LivePinBarMath.buildBubblesFromLiveApps(apps, maxCount = 4)
         assertEquals(4, bubbles.size)
-        assertFalse(bubbles[0].isUploadDominant)
-        assertEquals(12_000L, bubbles[0].bytes)
-        assertTrue(bubbles[1].isUploadDominant)
-        assertEquals(14_200L, bubbles[1].bytes)
+        // Ordered by live speed: AppB (900), AppA (600), AppD (60), AppE (15)
+        assertEquals("com.b", bubbles[0].packageName)
+        assertTrue(bubbles[0].isUploadDominant)
+        assertEquals(14_200L, bubbles[0].bytes)
+        assertEquals("com.a", bubbles[1].packageName)
+        assertFalse(bubbles[1].isUploadDominant)
+        assertEquals(12_000L, bubbles[1].bytes)
+        assertTrue(bubbles.none { it.packageName == "com.c" || it.packageName == "com.g" })
     }
 
     @Test

@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -174,7 +175,12 @@ object LivePinBarMath {
     ): List<GraphAppBubble> {
         if (liveApps.isEmpty() || maxCount <= 0) return emptyList()
         return liveApps
-            .filter { it.momentTotalBytes > 0L || it.totalSpeedBytesPerSec > 0L }
+            .filter { it.isCurrentlyActive && (it.momentTotalBytes > 0L || it.totalSpeedBytesPerSec > 0L) }
+            .sortedWith(
+                compareByDescending<LiveAppTraffic> { it.totalSpeedBytesPerSec }
+                    .thenByDescending { it.momentTotalBytes }
+                    .thenByDescending { it.lastActivityMillis }
+            )
             .take(maxCount)
             .map { app ->
                 val displayBytes = if (app.momentTotalBytes > 0L) {
@@ -647,15 +653,17 @@ fun LivePinBarGraphCanvas(
                 ) {
                     // Render smallest/secondary bubbles at top and biggest/primary closest to bar
                     visibleBubbles.reversed().forEachIndexed { idx, bubble ->
-                        val isFront = idx == visibleBubbles.lastIndex || idx == visibleBubbles.lastIndex - 1
-                        FloatingAppBubblePill(
-                            bubble = bubble,
-                            isLight = isLight,
-                            compact = !isFront && visibleBubbles.size >= 4,
-                            onClick = {
-                                bubble.appId?.let(onOpenAppDetails)
-                            }
-                        )
+                        key(bubble.uid) {
+                            val isFront = idx == visibleBubbles.lastIndex || idx == visibleBubbles.lastIndex - 1
+                            FloatingAppBubblePill(
+                                bubble = bubble,
+                                isLight = isLight,
+                                compact = !isFront && visibleBubbles.size >= 4,
+                                onClick = {
+                                    bubble.appId?.let(onOpenAppDetails)
+                                }
+                            )
+                        }
                     }
                 }
             }

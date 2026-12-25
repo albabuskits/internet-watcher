@@ -413,7 +413,7 @@ fun DashboardScreen(
                 state.liveApps,
                 state.selectedHourTopApps
             ) {
-                if (state.isGraphDateToday && state.selectedGraphHour == null && state.liveApps.isNotEmpty()) {
+                if (state.isGraphDateToday && state.selectedGraphHour == null) {
                     LivePinBarMath.buildBubblesFromLiveApps(state.liveApps, maxCount = 4)
                 } else {
                     LivePinBarMath.buildBubblesFromSummaries(state.selectedHourTopApps, maxCount = 4)

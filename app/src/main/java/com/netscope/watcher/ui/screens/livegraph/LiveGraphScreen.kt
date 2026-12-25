@@ -78,7 +78,7 @@ fun LiveGraphScreen(
     val ulColor = if (isLight) PinUploadLimeTextLight else PinUploadLimeTextDark
 
     val bubbles = remember(state.isToday, state.selectedHour, state.liveApps, state.appsForSelection) {
-        if (state.isToday && state.selectedHour == null && state.liveApps.isNotEmpty()) {
+        if (state.isToday && state.selectedHour == null) {
             LivePinBarMath.buildBubblesFromLiveApps(state.liveApps, maxCount = 4)
         } else {
             LivePinBarMath.buildBubblesFromSummaries(state.appsForSelection, maxCount = 4)
