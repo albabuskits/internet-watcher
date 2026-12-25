@@ -200,15 +200,16 @@ fun LiveGraphScreen(
             }
 
             item {
+                val selectedHour = state.selectedHour
                 val sectionTitle = when {
-                    state.selectedHour != null -> "Apps • ${LivePinBarMath.formatHourRangeLabel(state.selectedHour)}"
+                    selectedHour != null -> "Apps • ${LivePinBarMath.formatHourRangeLabel(selectedHour)}"
                     state.isToday -> "Apps Today"
                     else -> "Apps • ${LivePinBarMath.formatHeaderDateLabel(state.selectedDate)}"
                 }
                 NetSectionHeader(
                     title = sectionTitle,
                     trailing = {
-                        if (state.selectedHour != null) {
+                        if (selectedHour != null) {
                             StatusPill(
                                 label = "Clear hour",
                                 color = PinDownloadCyan,
