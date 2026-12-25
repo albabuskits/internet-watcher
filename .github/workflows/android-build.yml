@@ -118,10 +118,10 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Live Graph app bubbles now pop up right above the current bar like GlassWire, with a compact dark app-icon badge and stacked cyan download / lime upload current-moment values."
-            echo "- Active apps pop in as they start using the internet and pop out as soon as they stop, while the busiest app sits closest to the bar tip."
-            echo "- Up to three apps cluster together with GlassWire-style overlap, updating their values live as the moment changes."
-            echo "- Includes all v1.14.6 improvements (saved update APKs for later install). All existing database history is preserved untouched."
+            echo "- Live Graph now shows one app pop-up at a time above the current bar, keeping it on screen for a few seconds so it’s easy to read."
+            echo "- Pop-ups roll back and rotate to the next active app; when a new app starts using the internet it appears in front first."
+            echo "- If the same app keeps using internet, its pop-up appears again; values keep updating live (cyan download / lime upload)."
+            echo "- Includes all v1.14.7 improvements. All existing database history is preserved untouched."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then

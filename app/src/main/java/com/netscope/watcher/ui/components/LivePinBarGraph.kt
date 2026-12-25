@@ -7,6 +7,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
@@ -41,8 +43,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +72,7 @@ import com.netscope.watcher.domain.model.AppUsageSummary
 import com.netscope.watcher.domain.model.LiveAppTraffic
 import com.netscope.watcher.domain.model.TimeSeriesUsagePoint
 import com.netscope.watcher.domain.util.ByteFormatter
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -614,9 +621,54 @@ fun LivePinBarGraphCanvas(
                 }
             }
 
-            // Floating app bubbles cluster above the active/selected bar like GlassWire:
-            // compact dark icon badges + white pills with cyan download and lime upload
-            // numbers for the current moment. New apps pop in and finished ones pop out.
+            // Floating app bubbles: show one app at a time, keep it visible for a few
+            // seconds, then roll it back and pop the next app in front. If only one app
+            // is active it stays visible and pops up again when it stops/starts using internet.
+            val latestBubbles by rememberUpdatedState(bubbles)
+            val spotlightIds = bubbles.map { it.uid }
+            val spotlightSignature = spotlightIds.joinToString("|")
+            var spotlightUid by remember { mutableStateOf<Int?>(null) }
+            var previousUids by remember { mutableStateOf<Set<Int>>(emptySet()) }
+            LaunchedEffect(spotlightSignature) {
+                val ids = spotlightIds
+                val currentUidSet = ids.toSet()
+                val newestUid = ids.firstOrNull { it !in previousUids }
+                previousUids = currentUidSet
+                spotlightUid = null
+                if (ids.isEmpty()) return@LaunchedEffect
+
+                // New app appears: show it in front first. Otherwise keep the rolling order.
+                var index = newestUid?.let { uid -> ids.indexOf(uid) }?.takeIf { it >= 0 } ?: 0
+                while (true) {
+                    val currentIds = latestBubbles.map { it.uid }
+                    if (currentIds.isEmpty()) {
+                        spotlightUid = null
+                        return@LaunchedEffect
+                    }
+                    // Follow current active ids while preserving carousel position.
+                    if (index >= currentIds.size) index = 0
+                    val current = currentIds[index % currentIds.size]
+                    spotlightUid = current
+                    delay(3_200L) // keep each pop-up readable for several seconds
+
+                    // Brief hide/roll gap before the next pop-up.
+                    spotlightUid = null
+                    delay(260L)
+                    val afterIds = latestBubbles.map { it.uid }
+                    if (afterIds.isEmpty()) {
+                        spotlightUid = null
+                        return@LaunchedEffect
+                    }
+                    if (afterIds.size > 1) {
+                        val curPos = afterIds.indexOf(current)
+                        index = if (curPos >= 0) (curPos + 1) % afterIds.size else 0
+                    } else {
+                        // Single app still active: pop up again after a short pause.
+                        index = 0
+                    }
+                }
+            }
+            val spotlightBubble = spotlightUid?.let { uid -> bubbles.firstOrNull { it.uid == uid } }
             if (bubbles.isNotEmpty()) {
                 val targetIndex = activeHourIndex.coerceIn(0, (points.size - 1).coerceAtLeast(0))
                 val targetPt = points.getOrNull(targetIndex)
@@ -630,16 +682,10 @@ fun LivePinBarGraphCanvas(
                     .coerceAtMost(maxBarAreaHeight)
                 val barTopY = baselineY - barH
 
-                val maxBubbles = 3
-                val visibleBubbles = bubbles.take(maxBubbles)
-                val bubbleCount = visibleBubbles.size.coerceAtLeast(1)
                 val bubbleWidthDp = 86.dp
                 val bubbleHeightDp = 32.dp
-                val stackStepDp = 16.dp
                 val edgeMarginPx = with(density) { 10.dp.toPx() }
                 val bubbleWidthPx = with(density) { bubbleWidthDp.toPx() }
-                val bubbleHeightPx = with(density) { bubbleHeightDp.toPx() }
-                val stackStepPx = with(density) { stackStepDp.toPx() }
                 val barCenterX = (targetIndex + 0.5f) * slotWidthPx
                 val desiredLeftPx = (barCenterX - bubbleWidthPx / 2f).coerceIn(
                     edgeMarginPx,
@@ -651,71 +697,49 @@ fun LivePinBarGraphCanvas(
                     label = "bubbleAnchorX"
                 )
 
-                val clusterHeightPx = bubbleHeightPx + (bubbleCount - 1) * stackStepPx
-                val desiredTopPx = (barTopY - clusterHeightPx - with(density) { 6.dp.toPx() }).coerceIn(
+                val desiredTopPx = (barTopY - with(density) { bubbleHeightDp.toPx() } - with(density) { 8.dp.toPx() }).coerceIn(
                     with(density) { 2.dp.toPx() },
-                    (baselineY - clusterHeightPx - with(density) { 4.dp.toPx() })
+                    (baselineY - with(density) { bubbleHeightDp.toPx() } - with(density) { 4.dp.toPx() })
                         .coerceAtLeast(with(density) { 2.dp.toPx() })
                 )
-                val clusterTopDp by animateDpAsState(
+                val bubbleTopDp by animateDpAsState(
                     targetValue = with(density) { desiredTopPx.toDp() },
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "bubbleAnchorY"
                 )
-                val horizontalStagger = listOf(0.dp, (-9).dp, 3.dp)
 
                 Box(
                     modifier = Modifier
-                        .offset(x = bubbleLeftDp, y = clusterTopDp)
-                        .width(bubbleWidthDp + 12.dp)
-                        .height(bubbleHeightDp + stackStepDp * (maxBubbles - 1).toFloat())
+                        .offset(x = bubbleLeftDp, y = bubbleTopDp)
+                        .width(bubbleWidthDp)
+                        .height(bubbleHeightDp)
                         .zIndex(2f)
                 ) {
-                    for (slot in 0 until maxBubbles) {
-                        val bubble = visibleBubbles.getOrNull(slot)
-                        // Slot 0 is the busiest/front bubble closest to the bar tip; the
-                        // remaining bubbles peek out above it with a slight left/right stagger.
-                        val targetYDp = stackStepDp * ((bubbleCount - 1 - slot).coerceAtLeast(0).toFloat())
-                        val slotY by animateDpAsState(
-                            targetValue = targetYDp,
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                            label = "bubbleSlotY$slot"
-                        )
-                        val slotX by animateDpAsState(
-                            targetValue = horizontalStagger[slot],
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                            label = "bubbleSlotX$slot"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .offset(x = slotX, y = slotY)
-                                .zIndex((maxBubbles - slot).toFloat())
-                        ) {
-                            AnimatedContent(
-                                targetState = bubble,
-                                transitionSpec = {
-                                    (fadeIn(tween(220)) + scaleIn(
-                                        initialScale = 0.68f,
-                                        animationSpec = tween(240)
-                                    )) togetherWith
-                                        (fadeOut(tween(160)) + scaleOut(
-                                            targetScale = 0.84f,
-                                            animationSpec = tween(160)
-                                        ))
-                                },
-                                contentKey = { it?.uid ?: Int.MIN_VALUE },
-                                label = "appBubblePop$slot"
-                            ) { current ->
-                                if (current != null) {
-                                    FloatingAppBubblePill(
-                                        bubble = current,
-                                        isLight = isLight,
-                                        onClick = {
-                                            current.appId?.let(onOpenAppDetails)
-                                        }
+                    AnimatedContent(
+                        targetState = spotlightBubble,
+                        transitionSpec = {
+                            (
+                                fadeIn(tween(220)) +
+                                    scaleIn(initialScale = 0.84f, animationSpec = tween(240)) +
+                                    slideInVertically(animationSpec = tween(240)) { fullHeight -> fullHeight / 3 }
+                                ) togetherWith
+                                (
+                                    fadeOut(tween(180)) +
+                                        scaleOut(targetScale = 0.9f, animationSpec = tween(180)) +
+                                        slideOutVertically(animationSpec = tween(180)) { fullHeight -> -fullHeight / 4 }
                                     )
+                        },
+                        contentKey = { it?.uid ?: Int.MIN_VALUE },
+                        label = "appBubbleSpotlight"
+                    ) { current ->
+                        if (current != null) {
+                            FloatingAppBubblePill(
+                                bubble = current,
+                                isLight = isLight,
+                                onClick = {
+                                    current.appId?.let(onOpenAppDetails)
                                 }
-                            }
+                            )
                         }
                     }
                 }
