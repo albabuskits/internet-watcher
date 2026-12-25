@@ -118,10 +118,10 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Downloaded updates are now saved in app storage instead of a temporary cache, so you can install them later even if you skipped the installer."
-            echo "- If an update was already downloaded, tapping Update/Install reuses the saved APK without downloading it again."
-            echo "- The update dialog shows when the APK is saved on your device and offers a direct Install action."
-            echo "- Includes all v1.14.5 improvements. All existing database history is preserved untouched."
+            echo "- Live Graph app bubbles now pop up right above the current bar like GlassWire, with a compact dark app-icon badge and stacked cyan download / lime upload current-moment values."
+            echo "- Active apps pop in as they start using the internet and pop out as soon as they stop, while the busiest app sits closest to the bar tip."
+            echo "- Up to three apps cluster together with GlassWire-style overlap, updating their values live as the moment changes."
+            echo "- Includes all v1.14.6 improvements (saved update APKs for later install). All existing database history is preserved untouched."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then

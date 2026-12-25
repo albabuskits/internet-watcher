@@ -1,9 +1,15 @@
 package com.netscope.watcher.ui.components
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,7 +42,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,9 +88,12 @@ data class GraphAppBubble(
     val appId: Long?,
     val packageName: String,
     val appName: String,
-    val bytes: Long,
-    val isUploadDominant: Boolean
-)
+    val downloadBytes: Long,
+    val uploadBytes: Long
+) {
+    val bytes: Long get() = downloadBytes + uploadBytes
+    val isUploadDominant: Boolean get() = uploadBytes > downloadBytes
+}
 
 /**
  * Pure helper functions for the pin-bar hourly timeline graph and floating app bubbles.
@@ -162,11 +170,13 @@ object LivePinBarMath {
         isToday: Boolean
     ): Int {
         if (points.isEmpty()) return 0
-        val upper = if (isToday) currentHour.coerceIn(0, points.lastIndex) else points.lastIndex
-        for (idx in upper downTo 0) {
+        // Live bubbles always belong to the current moment/hour bar, even if that
+        // hour's persisted history has not been flushed yet.
+        if (isToday) return currentHour.coerceIn(0, points.lastIndex)
+        for (idx in points.lastIndex downTo 0) {
             if (points[idx].totalBytes > 0L) return idx
         }
-        return upper
+        return points.lastIndex
     }
 
     fun buildBubblesFromLiveApps(
@@ -183,23 +193,18 @@ object LivePinBarMath {
             )
             .take(maxCount)
             .map { app ->
-                val displayBytes = if (app.momentTotalBytes > 0L) {
-                    app.momentTotalBytes
-                } else {
-                    app.totalSpeedBytesPerSec
-                }
-                val isUploadDominant = if (app.momentTotalBytes > 0L) {
-                    app.momentTxBytes > app.momentRxBytes
-                } else {
-                    app.uploadBytesPerSec > app.downloadBytesPerSec
-                }
+                // Prefer current-moment bytes for this app; fall back to live per-second
+                // rates only when moment samples are somehow still empty.
+                val hasMomentBytes = app.momentTotalBytes > 0L
+                val downloadBytes = if (hasMomentBytes) app.momentRxBytes else app.downloadBytesPerSec
+                val uploadBytes = if (hasMomentBytes) app.momentTxBytes else app.uploadBytesPerSec
                 GraphAppBubble(
                     uid = app.uid,
                     appId = app.appId,
                     packageName = app.packageName,
                     appName = app.applicationName,
-                    bytes = displayBytes,
-                    isUploadDominant = isUploadDominant
+                    downloadBytes = downloadBytes,
+                    uploadBytes = uploadBytes
                 )
             }
     }
@@ -219,8 +224,8 @@ object LivePinBarMath {
                     appId = summary.app.id,
                     packageName = summary.app.packageName,
                     appName = summary.app.applicationName,
-                    bytes = summary.totalBytes,
-                    isUploadDominant = summary.transmittedBytes > summary.receivedBytes
+                    downloadBytes = summary.receivedBytes,
+                    uploadBytes = summary.transmittedBytes
                 )
             }
     }
@@ -260,7 +265,7 @@ fun LivePinBarGraphCard(
     val normalizedPoints = remember(hourlyPoints, selectedDate, zone) {
         LivePinBarMath.normalizeTo24Hours(hourlyPoints, selectedDate, zone)
     }
-    val currentHour = remember { LocalTime.now().hour }
+    val currentHour = LocalTime.now().hour
     val peakHourIndex = remember(normalizedPoints) {
         LivePinBarMath.findPeakHourIndex(normalizedPoints)
     }
@@ -609,7 +614,9 @@ fun LivePinBarGraphCanvas(
                 }
             }
 
-            // Floating App Bubbles anchored above the active/selected bar
+            // Floating app bubbles cluster above the active/selected bar like GlassWire:
+            // compact dark icon badges + white pills with cyan download and lime upload
+            // numbers for the current moment. New apps pop in and finished ones pop out.
             if (bubbles.isNotEmpty()) {
                 val targetIndex = activeHourIndex.coerceIn(0, (points.size - 1).coerceAtLeast(0))
                 val targetPt = points.getOrNull(targetIndex)
@@ -623,46 +630,92 @@ fun LivePinBarGraphCanvas(
                     .coerceAtMost(maxBarAreaHeight)
                 val barTopY = baselineY - barH
 
-                val bubbleWidthDp = 96.dp
+                val maxBubbles = 3
+                val visibleBubbles = bubbles.take(maxBubbles)
+                val bubbleCount = visibleBubbles.size.coerceAtLeast(1)
+                val bubbleWidthDp = 86.dp
+                val bubbleHeightDp = 32.dp
+                val stackStepDp = 16.dp
+                val edgeMarginPx = with(density) { 10.dp.toPx() }
                 val bubbleWidthPx = with(density) { bubbleWidthDp.toPx() }
+                val bubbleHeightPx = with(density) { bubbleHeightDp.toPx() }
+                val stackStepPx = with(density) { stackStepDp.toPx() }
                 val barCenterX = (targetIndex + 0.5f) * slotWidthPx
-                val desiredLeftPx = (barCenterX - bubbleWidthPx / 2f)
-                    .coerceIn(0f, (widthPx - bubbleWidthPx).coerceAtLeast(0f))
+                val desiredLeftPx = (barCenterX - bubbleWidthPx / 2f).coerceIn(
+                    edgeMarginPx,
+                    (widthPx - bubbleWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+                )
                 val bubbleLeftDp by animateDpAsState(
                     targetValue = with(density) { desiredLeftPx.toDp() },
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "bubbleAnchorX"
                 )
 
-                val visibleBubbles = bubbles.take(4)
-                val stackHeightDp = (visibleBubbles.size * 22 + 6).dp
-                val stackTopPx = (barTopY - with(density) { stackHeightDp.toPx() } - with(density) { 8.dp.toPx() })
-                    .coerceIn(with(density) { 2.dp.toPx() }, (baselineY - with(density) { 46.dp.toPx() }).coerceAtLeast(2f))
-                val stackTopDp by animateDpAsState(
-                    targetValue = with(density) { stackTopPx.toDp() },
+                val clusterHeightPx = bubbleHeightPx + (bubbleCount - 1) * stackStepPx
+                val desiredTopPx = (barTopY - clusterHeightPx - with(density) { 6.dp.toPx() }).coerceIn(
+                    with(density) { 2.dp.toPx() },
+                    (baselineY - clusterHeightPx - with(density) { 4.dp.toPx() })
+                        .coerceAtLeast(with(density) { 2.dp.toPx() })
+                )
+                val clusterTopDp by animateDpAsState(
+                    targetValue = with(density) { desiredTopPx.toDp() },
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "bubbleAnchorY"
                 )
+                val horizontalStagger = listOf(0.dp, (-9).dp, 3.dp)
 
-                Column(
+                Box(
                     modifier = Modifier
-                        .offset(x = bubbleLeftDp, y = stackTopDp)
-                        .zIndex(2f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy((-4).dp)
+                        .offset(x = bubbleLeftDp, y = clusterTopDp)
+                        .width(bubbleWidthDp + 12.dp)
+                        .height(bubbleHeightDp + stackStepDp * (maxBubbles - 1).toFloat())
+                        .zIndex(2f)
                 ) {
-                    // Render smallest/secondary bubbles at top and biggest/primary closest to bar
-                    visibleBubbles.reversed().forEachIndexed { idx, bubble ->
-                        key(bubble.uid) {
-                            val isFront = idx == visibleBubbles.lastIndex || idx == visibleBubbles.lastIndex - 1
-                            FloatingAppBubblePill(
-                                bubble = bubble,
-                                isLight = isLight,
-                                compact = !isFront && visibleBubbles.size >= 4,
-                                onClick = {
-                                    bubble.appId?.let(onOpenAppDetails)
+                    for (slot in 0 until maxBubbles) {
+                        val bubble = visibleBubbles.getOrNull(slot)
+                        // Slot 0 is the busiest/front bubble closest to the bar tip; the
+                        // remaining bubbles peek out above it with a slight left/right stagger.
+                        val targetYDp = stackStepDp * ((bubbleCount - 1 - slot).coerceAtLeast(0).toFloat())
+                        val slotY by animateDpAsState(
+                            targetValue = targetYDp,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "bubbleSlotY$slot"
+                        )
+                        val slotX by animateDpAsState(
+                            targetValue = horizontalStagger[slot],
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "bubbleSlotX$slot"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .offset(x = slotX, y = slotY)
+                                .zIndex((maxBubbles - slot).toFloat())
+                        ) {
+                            AnimatedContent(
+                                targetState = bubble,
+                                transitionSpec = {
+                                    (fadeIn(tween(220)) + scaleIn(
+                                        initialScale = 0.68f,
+                                        animationSpec = tween(240)
+                                    )) togetherWith
+                                        (fadeOut(tween(160)) + scaleOut(
+                                            targetScale = 0.84f,
+                                            animationSpec = tween(160)
+                                        ))
+                                },
+                                contentKey = { it?.uid ?: Int.MIN_VALUE },
+                                label = "appBubblePop$slot"
+                            ) { current ->
+                                if (current != null) {
+                                    FloatingAppBubblePill(
+                                        bubble = current,
+                                        isLight = isLight,
+                                        onClick = {
+                                            current.appId?.let(onOpenAppDetails)
+                                        }
+                                    )
                                 }
-                            )
+                            }
                         }
                     }
                 }
@@ -698,32 +751,23 @@ fun LivePinBarGraphCanvas(
 private fun FloatingAppBubblePill(
     bubble: GraphAppBubble,
     isLight: Boolean,
-    compact: Boolean,
     onClick: () -> Unit
 ) {
-    val pillBg = if (isLight) Color.White else Color(0xFF192A3D)
-    val valueColor by animateColorAsState(
-        targetValue = when {
-            bubble.isUploadDominant && isLight -> PinUploadLimeTextLight
-            bubble.isUploadDominant -> PinUploadLimeTextDark
-            isLight -> PinDownloadCyanTextLight
-            else -> PinDownloadCyanTextDark
-        },
-        label = "bubbleValueColor"
-    )
-    val borderColor = if (isLight) {
-        Color(0xFFDCEEF4)
-    } else {
-        valueColor.copy(alpha = 0.28f)
-    }
-    val scaleIcon = if (compact) 15.dp else 18.dp
-    val textSize = if (compact) 10.sp else 11.5.sp
-    val verticalPad = if (compact) 2.5.dp else 3.5.dp
-    val horizontalPad = if (compact) 7.dp else 8.dp
+    val pillBg = if (isLight) Color.White.copy(alpha = 0.97f) else Color(0xFF192A3D)
+    val downloadColor = if (isLight) PinDownloadCyanTextLight else PinDownloadCyanTextDark
+    val uploadColor = if (isLight) PinUploadLimeTextLight else PinUploadLimeTextDark
+    val borderColor = if (isLight) Color(0xFFDCEEF4) else Color(0xFF2A4258)
     val shape = RoundedCornerShape(50)
+    val valueStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = 9.5.sp,
+        lineHeight = 10.5.sp,
+        fontWeight = FontWeight.Bold
+    )
 
     Row(
         modifier = Modifier
+            .width(86.dp)
+            .height(32.dp)
             .shadow(
                 elevation = if (isLight) 4.dp else 6.dp,
                 shape = shape,
@@ -739,24 +783,57 @@ private fun FloatingAppBubblePill(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = horizontalPad, vertical = verticalPad),
+            .padding(start = 3.dp, end = 7.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        AppIconImage(
-            packageName = bubble.packageName,
-            contentDescription = bubble.appName,
-            size = scaleIcon
-        )
-        Text(
-            text = ByteFormatter.formatBytes(bubble.bytes),
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = textSize,
-                fontWeight = FontWeight.Bold
-            ),
-            color = valueColor,
-            maxLines = 1
-        )
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(if (isLight) Color(0xFF14202B) else Color(0xFF0B141D)),
+            contentAlignment = Alignment.Center
+        ) {
+            AppIconImage(
+                packageName = bubble.packageName,
+                contentDescription = bubble.appName,
+                size = 24.dp,
+                shape = CircleShape,
+                showBorder = false
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.Start
+        ) {
+            if (bubble.downloadBytes > 0L) {
+                Text(
+                    text = ByteFormatter.formatBytes(bubble.downloadBytes),
+                    style = valueStyle,
+                    color = downloadColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (bubble.uploadBytes > 0L) {
+                Text(
+                    text = ByteFormatter.formatBytes(bubble.uploadBytes),
+                    style = valueStyle,
+                    color = uploadColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (bubble.downloadBytes <= 0L && bubble.uploadBytes <= 0L) {
+                Text(
+                    text = "0 B",
+                    style = valueStyle,
+                    color = downloadColor,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 

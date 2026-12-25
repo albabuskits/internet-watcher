@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -36,7 +37,9 @@ fun AppIconImage(
     packageName: String,
     contentDescription: String?,
     size: Dp = 40.dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp),
+    showBorder: Boolean = true
 ) {
     val context = LocalContext.current
     var bitmapState by remember(packageName) { mutableStateOf<ImageBitmap?>(null) }
@@ -57,7 +60,12 @@ fun AppIconImage(
     }
 
     val bmp = bitmapState
-    val iconShape = RoundedCornerShape(12.dp)
+    val iconShape = shape
+    val borderModifier = if (showBorder) {
+        Modifier.border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), iconShape)
+    } else {
+        Modifier
+    }
     if (bmp != null) {
         Image(
             bitmap = bmp,
@@ -65,7 +73,7 @@ fun AppIconImage(
             modifier = modifier
                 .size(size)
                 .clip(iconShape)
-                .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), iconShape)
+                .then(borderModifier)
         )
     } else {
         Box(
@@ -73,7 +81,7 @@ fun AppIconImage(
                 .size(size)
                 .clip(iconShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), iconShape),
+                .then(borderModifier),
             contentAlignment = Alignment.Center
         ) {
             Icon(

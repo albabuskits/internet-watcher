@@ -55,6 +55,26 @@ class LivePinBarMathTest {
     }
 
     @Test
+    fun `findLatestActiveHourIndex anchors today to current hour and past days to last active hour`() {
+        val h6 = dec25.atTime(6, 10).atZone(zone).toInstant().toEpochMilli()
+        val h18 = dec25.atTime(18, 10).atZone(zone).toInstant().toEpochMilli()
+        val points = LivePinBarMath.normalizeTo24Hours(
+            listOf(
+                TimeSeriesUsagePoint(h6, "06", 100L, 20L),
+                TimeSeriesUsagePoint(h18, "18", 200L, 50L)
+            ),
+            date = dec25,
+            zone = zone
+        )
+
+        // Today: live bubbles must sit over the current hour bar, even at hour 22.
+        assertEquals(22, LivePinBarMath.findLatestActiveHourIndex(points, currentHour = 22, isToday = true))
+        assertEquals(23, LivePinBarMath.findLatestActiveHourIndex(points, currentHour = 30, isToday = true))
+        // Past day: bubbles sit over the latest hour that had traffic.
+        assertEquals(18, LivePinBarMath.findLatestActiveHourIndex(points, currentHour = 22, isToday = false))
+    }
+
+    @Test
     fun `buildBubblesFromLiveApps keeps only active apps, sorts by live speed and limits count`() {
         val apps = listOf(
             LiveAppTraffic(1, 10L, "com.a", "AppA", false, 500L, 100L, 10_000L, 2_000L, 1L, true),
@@ -71,11 +91,27 @@ class LivePinBarMathTest {
         // Ordered by live speed: AppB (900), AppA (600), AppD (60), AppE (15)
         assertEquals("com.b", bubbles[0].packageName)
         assertTrue(bubbles[0].isUploadDominant)
+        assertEquals(200L, bubbles[0].downloadBytes)
+        assertEquals(14_000L, bubbles[0].uploadBytes)
         assertEquals(14_200L, bubbles[0].bytes)
         assertEquals("com.a", bubbles[1].packageName)
         assertFalse(bubbles[1].isUploadDominant)
+        assertEquals(10_000L, bubbles[1].downloadBytes)
+        assertEquals(2_000L, bubbles[1].uploadBytes)
         assertEquals(12_000L, bubbles[1].bytes)
         assertTrue(bubbles.none { it.packageName == "com.c" || it.packageName == "com.g" })
+    }
+
+    @Test
+    fun `buildBubblesFromLiveApps falls back to directional speeds when moment bytes are empty`() {
+        val apps = listOf(
+            LiveAppTraffic(1, 20L, "com.stream", "Stream", false, 700L, 300L, 0L, 0L, 1L, true)
+        )
+        val bubbles = LivePinBarMath.buildBubblesFromLiveApps(apps, maxCount = 4)
+        assertEquals(1, bubbles.size)
+        assertEquals(700L, bubbles[0].downloadBytes)
+        assertEquals(300L, bubbles[0].uploadBytes)
+        assertTrue(bubbles[0].isUploadDominant.not())
     }
 
     @Test
@@ -101,7 +137,11 @@ class LivePinBarMathTest {
         assertEquals(2, bubbles.size)
         assertEquals("com.big", bubbles[0].packageName)
         assertTrue(bubbles[0].isUploadDominant)
+        assertEquals(200L, bubbles[0].downloadBytes)
+        assertEquals(900L, bubbles[0].uploadBytes)
         assertEquals("com.small", bubbles[1].packageName)
         assertFalse(bubbles[1].isUploadDominant)
+        assertEquals(500L, bubbles[1].downloadBytes)
+        assertEquals(100L, bubbles[1].uploadBytes)
     }
 }
