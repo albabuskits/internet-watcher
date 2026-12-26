@@ -96,7 +96,9 @@ data class GraphAppBubble(
     val packageName: String,
     val appName: String,
     val downloadBytes: Long,
-    val uploadBytes: Long
+    val uploadBytes: Long,
+    /** When true, [downloadBytes]/[uploadBytes] are bytes-per-second (current moment). */
+    val displayAsSpeed: Boolean = false
 ) {
     val bytes: Long get() = downloadBytes + uploadBytes
     val isUploadDominant: Boolean get() = uploadBytes > downloadBytes
@@ -200,18 +202,16 @@ object LivePinBarMath {
             )
             .take(maxCount)
             .map { app ->
-                // Prefer current-moment bytes for this app; fall back to live per-second
-                // rates only when moment samples are somehow still empty.
-                val hasMomentBytes = app.momentTotalBytes > 0L
-                val downloadBytes = if (hasMomentBytes) app.momentRxBytes else app.downloadBytesPerSec
-                val uploadBytes = if (hasMomentBytes) app.momentTxBytes else app.uploadBytesPerSec
+                // Show current-moment speed (bytes/sec) so the bubble reflects what the app
+                // is using right now, not a cumulative 60s window total.
                 GraphAppBubble(
                     uid = app.uid,
                     appId = app.appId,
                     packageName = app.packageName,
                     appName = app.applicationName,
-                    downloadBytes = downloadBytes,
-                    uploadBytes = uploadBytes
+                    downloadBytes = app.downloadBytesPerSec,
+                    uploadBytes = app.uploadBytesPerSec,
+                    displayAsSpeed = true
                 )
             }
     }
@@ -232,7 +232,8 @@ object LivePinBarMath {
                     packageName = summary.app.packageName,
                     appName = summary.app.applicationName,
                     downloadBytes = summary.receivedBytes,
-                    uploadBytes = summary.transmittedBytes
+                    uploadBytes = summary.transmittedBytes,
+                    displayAsSpeed = false
                 )
             }
     }
@@ -682,7 +683,7 @@ fun LivePinBarGraphCanvas(
                     .coerceAtMost(maxBarAreaHeight)
                 val barTopY = baselineY - barH
 
-                val bubbleWidthDp = 86.dp
+                val bubbleWidthDp = 96.dp
                 val bubbleHeightDp = 32.dp
                 val edgeMarginPx = with(density) { 10.dp.toPx() }
                 val bubbleWidthPx = with(density) { bubbleWidthDp.toPx() }
@@ -790,7 +791,7 @@ private fun FloatingAppBubblePill(
 
     Row(
         modifier = Modifier
-            .width(86.dp)
+            .width(96.dp)
             .height(32.dp)
             .shadow(
                 elevation = if (isLight) 4.dp else 6.dp,
@@ -831,9 +832,12 @@ private fun FloatingAppBubblePill(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.Start
         ) {
+            val formatValue: (Long) -> String = { bytes ->
+                if (bubble.displayAsSpeed) ByteFormatter.formatSpeed(bytes) else ByteFormatter.formatBytes(bytes)
+            }
             if (bubble.downloadBytes > 0L) {
                 Text(
-                    text = ByteFormatter.formatBytes(bubble.downloadBytes),
+                    text = formatValue(bubble.downloadBytes),
                     style = valueStyle,
                     color = downloadColor,
                     maxLines = 1,
@@ -842,7 +846,7 @@ private fun FloatingAppBubblePill(
             }
             if (bubble.uploadBytes > 0L) {
                 Text(
-                    text = ByteFormatter.formatBytes(bubble.uploadBytes),
+                    text = formatValue(bubble.uploadBytes),
                     style = valueStyle,
                     color = uploadColor,
                     maxLines = 1,
@@ -851,7 +855,7 @@ private fun FloatingAppBubblePill(
             }
             if (bubble.downloadBytes <= 0L && bubble.uploadBytes <= 0L) {
                 Text(
-                    text = "0 B",
+                    text = if (bubble.displayAsSpeed) ByteFormatter.formatSpeed(0L) else "0 B",
                     style = valueStyle,
                     color = downloadColor,
                     maxLines = 1

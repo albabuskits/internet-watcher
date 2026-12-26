@@ -118,10 +118,10 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Live Graph now shows one app pop-up at a time above the current bar, keeping it on screen for a few seconds so it’s easy to read."
-            echo "- Pop-ups roll back and rotate to the next active app; when a new app starts using the internet it appears in front first."
-            echo "- If the same app keeps using internet, its pop-up appears again; values keep updating live (cyan download / lime upload)."
-            echo "- Includes all v1.14.7 improvements. All existing database history is preserved untouched."
+            echo "- Live Graph pop-ups now show current-moment speed (per second) instead of cumulative bytes, so the numbers reflect what the app is using right now."
+            echo "- Download/upload values in each pop-up update live as the app's current speed changes."
+            echo "- One-at-a-time rotating pop-up behavior is preserved (new apps appear first, then rotate every few seconds)."
+            echo "- Includes all v1.14.8 improvements. All existing database history is preserved untouched."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then

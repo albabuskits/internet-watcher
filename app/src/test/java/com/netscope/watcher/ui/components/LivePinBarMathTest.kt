@@ -75,8 +75,9 @@ class LivePinBarMathTest {
     }
 
     @Test
-    fun `buildBubblesFromLiveApps keeps only active apps, sorts by live speed and limits count`() {
+    fun `buildBubblesFromLiveApps keeps only active apps, sorts by live speed and shows current speed`() {
         val apps = listOf(
+            // Large cumulative moment bytes but low current speed: should rank behind faster apps.
             LiveAppTraffic(1, 10L, "com.a", "AppA", false, 500L, 100L, 10_000L, 2_000L, 1L, true),
             LiveAppTraffic(2, 11L, "com.b", "AppB", false, 100L, 800L, 200L, 14_000L, 1L, true),
             LiveAppTraffic(3, 12L, "com.c", "AppC", false, 0L, 0L, 0L, 0L, 0L, false),
@@ -90,20 +91,21 @@ class LivePinBarMathTest {
         assertEquals(4, bubbles.size)
         // Ordered by live speed: AppB (900), AppA (600), AppD (60), AppE (15)
         assertEquals("com.b", bubbles[0].packageName)
+        assertTrue(bubbles[0].displayAsSpeed)
         assertTrue(bubbles[0].isUploadDominant)
-        assertEquals(200L, bubbles[0].downloadBytes)
-        assertEquals(14_000L, bubbles[0].uploadBytes)
-        assertEquals(14_200L, bubbles[0].bytes)
+        assertEquals(100L, bubbles[0].downloadBytes)
+        assertEquals(800L, bubbles[0].uploadBytes)
+        assertEquals(900L, bubbles[0].bytes)
         assertEquals("com.a", bubbles[1].packageName)
         assertFalse(bubbles[1].isUploadDominant)
-        assertEquals(10_000L, bubbles[1].downloadBytes)
-        assertEquals(2_000L, bubbles[1].uploadBytes)
-        assertEquals(12_000L, bubbles[1].bytes)
+        assertEquals(500L, bubbles[1].downloadBytes)
+        assertEquals(100L, bubbles[1].uploadBytes)
+        assertEquals(600L, bubbles[1].bytes)
         assertTrue(bubbles.none { it.packageName == "com.c" || it.packageName == "com.g" })
     }
 
     @Test
-    fun `buildBubblesFromLiveApps falls back to directional speeds when moment bytes are empty`() {
+    fun `buildBubblesFromLiveApps uses directional speeds when moment bytes are empty`() {
         val apps = listOf(
             LiveAppTraffic(1, 20L, "com.stream", "Stream", false, 700L, 300L, 0L, 0L, 1L, true)
         )
