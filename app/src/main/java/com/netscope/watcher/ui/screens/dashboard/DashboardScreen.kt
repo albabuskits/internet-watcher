@@ -1079,7 +1079,7 @@ private fun LiveAppsNowCard(
                     }
                 }
                 Text(
-                    text = "Instant speed & last 60s • refreshes every 2s",
+                    text = "Current-moment speed • refreshes every 2s",
                     style = MaterialTheme.typography.labelSmall,
                     color = headerMutedColor
                 )
@@ -1288,7 +1288,7 @@ private fun LiveAppBubblePill(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Moment ${formatCompactBytes(app.momentTotalBytes)}  •  ↓${formatCompactBytes(app.momentRxBytes)} ↑${formatCompactBytes(app.momentTxBytes)}",
+                    text = if (app.isCurrentlyActive) "Live now • current speed" else "Recently active",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                     color = mutedColor,
                     maxLines = 1,

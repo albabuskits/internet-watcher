@@ -118,10 +118,9 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Live Graph pop-ups now show current-moment speed (per second) instead of cumulative bytes, so the numbers reflect what the app is using right now."
-            echo "- Download/upload values in each pop-up update live as the app's current speed changes."
-            echo "- One-at-a-time rotating pop-up behavior is preserved (new apps appear first, then rotate every few seconds)."
-            echo "- Includes all v1.14.8 improvements. All existing database history is preserved untouched."
+            echo "- Fixed Live Apps Now showing cumulative 60s 'Moment' totals; it now clearly shows current-moment speed (per second) for each app."
+            echo "- Live Graph pop-ups continue to show live per-second usage and rotate one app at a time."
+            echo "- Includes all v1.14.9 improvements. All existing database history is preserved untouched."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then
