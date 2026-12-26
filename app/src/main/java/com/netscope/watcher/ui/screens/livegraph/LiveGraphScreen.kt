@@ -61,6 +61,7 @@ import com.netscope.watcher.ui.components.StatusPill
 import com.netscope.watcher.ui.components.netScopeFocusRing
 import com.netscope.watcher.ui.screens.dashboard.EmptyInfoCard
 import com.netscope.watcher.ui.viewmodel.LiveGraphViewModel
+import java.time.LocalTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,8 +78,13 @@ fun LiveGraphScreen(
     val dlColor = if (isLight) PinDownloadCyanTextLight else PinDownloadCyanTextDark
     val ulColor = if (isLight) PinUploadLimeTextLight else PinUploadLimeTextDark
 
-    val bubbles = remember(state.isToday, state.selectedHour, state.liveApps, state.appsForSelection) {
-        if (state.isToday && state.selectedHour == null) {
+    val useLiveBubbles = LivePinBarMath.useLiveBubbles(
+        isToday = state.isToday,
+        selectedHour = state.selectedHour,
+        currentHour = LocalTime.now().hour
+    )
+    val bubbles = remember(useLiveBubbles, state.liveApps, state.appsForSelection) {
+        if (useLiveBubbles) {
             LivePinBarMath.buildBubblesFromLiveApps(state.liveApps, maxCount = 4)
         } else {
             LivePinBarMath.buildBubblesFromSummaries(state.appsForSelection, maxCount = 4)

@@ -113,6 +113,7 @@ import com.netscope.watcher.ui.theme.EmeraldUpload
 import com.netscope.watcher.ui.theme.IndigoWifi
 import com.netscope.watcher.ui.viewmodel.DashboardViewModel
 import java.text.SimpleDateFormat
+import java.time.LocalTime
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -407,13 +408,17 @@ fun DashboardScreen(
 
         // GlassWire-inspired Live Pin-Bar Graph with floating app bubbles & date switcher
         item {
+            val useLiveGraphBubbles = LivePinBarMath.useLiveBubbles(
+                isToday = state.isGraphDateToday,
+                selectedHour = state.selectedGraphHour,
+                currentHour = LocalTime.now().hour
+            )
             val graphBubbles = remember(
-                state.isGraphDateToday,
-                state.selectedGraphHour,
+                useLiveGraphBubbles,
                 state.liveApps,
                 state.selectedHourTopApps
             ) {
-                if (state.isGraphDateToday && state.selectedGraphHour == null) {
+                if (useLiveGraphBubbles) {
                     LivePinBarMath.buildBubblesFromLiveApps(state.liveApps, maxCount = 4)
                 } else {
                     LivePinBarMath.buildBubblesFromSummaries(state.selectedHourTopApps, maxCount = 4)

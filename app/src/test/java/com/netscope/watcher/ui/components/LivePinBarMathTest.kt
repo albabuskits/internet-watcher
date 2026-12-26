@@ -75,6 +75,15 @@ class LivePinBarMathTest {
     }
 
     @Test
+    fun `useLiveBubbles applies to today and current hour only`() {
+        assertTrue(LivePinBarMath.useLiveBubbles(isToday = true, selectedHour = null, currentHour = 14))
+        assertTrue(LivePinBarMath.useLiveBubbles(isToday = true, selectedHour = 14, currentHour = 14))
+        assertFalse(LivePinBarMath.useLiveBubbles(isToday = true, selectedHour = 13, currentHour = 14))
+        assertFalse(LivePinBarMath.useLiveBubbles(isToday = false, selectedHour = null, currentHour = 14))
+        assertFalse(LivePinBarMath.useLiveBubbles(isToday = false, selectedHour = 14, currentHour = 14))
+    }
+
+    @Test
     fun `buildBubblesFromLiveApps keeps only active apps, sorts by live speed and shows current speed`() {
         val apps = listOf(
             // Large cumulative moment bytes but low current speed: should rank behind faster apps.

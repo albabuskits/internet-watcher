@@ -16,8 +16,8 @@ android {
         applicationId = "com.netscope.watcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 28
-        versionName = "1.14.10"
+        versionCode = 29
+        versionName = "1.14.11"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

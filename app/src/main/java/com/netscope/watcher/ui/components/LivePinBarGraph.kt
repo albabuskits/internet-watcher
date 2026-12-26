@@ -188,6 +188,17 @@ object LivePinBarMath {
         return points.lastIndex
     }
 
+    /**
+     * Today's current moment (with no hour selected or with the current hour tapped)
+     * always shows instant per-app speed bubbles. Only past days or past hours use
+     * cumulative hourly app summaries.
+     */
+    fun useLiveBubbles(
+        isToday: Boolean,
+        selectedHour: Int?,
+        currentHour: Int
+    ): Boolean = isToday && (selectedHour == null || selectedHour == currentHour)
+
     fun buildBubblesFromLiveApps(
         liveApps: List<LiveAppTraffic>,
         maxCount: Int = 4

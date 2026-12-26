@@ -118,9 +118,10 @@ jobs:
             echo "Signed with the permanent release keystore, so this build updates the installed app in place. The app checks this release feed on launch and shows an in-app update prompt when a newer build is published."
             echo
             echo "What's new in $VERSION"
-            echo "- Fixed Live Apps Now showing cumulative 60s 'Moment' totals; it now clearly shows current-moment speed (per second) for each app."
-            echo "- Live Graph pop-ups continue to show live per-second usage and rotate one app at a time."
-            echo "- Includes all v1.14.9 improvements. All existing database history is preserved untouched."
+            echo "- Live Graph and Live Apps Now now always show current-moment per-second usage, never cumulative totals."
+            echo "- Tapping today's current hour bar keeps showing instant per-app speed instead of cumulative hourly app totals."
+            echo "- Removed the leftover cumulative 60s 'Moment' line from Live Apps Now."
+            echo "- Pop-ups still rotate one active app at a time with new apps appearing first. All existing database history is preserved untouched."
           } > release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then
